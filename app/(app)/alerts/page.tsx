@@ -8,7 +8,7 @@ export default function AlertsPage() {
   return (
     <PageShell title="Alerts">
       <p className="mt-3 text-sm leading-relaxed text-fg-muted">
-        New agenda items, documents, and recordings for meetings that matter to you.
+        Schedule changes and new agenda items, documents, and recordings for meetings that matter to you.
       </p>
 
       <section className="mt-7 md:mt-9">

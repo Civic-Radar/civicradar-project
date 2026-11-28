@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { alertHeadline, describeAlert, describeAlerts, type AlertRow } from '../../lib/alerts';
+import { alertHeadline, describeAlert, describeAlerts, formatChangedValue, type AlertRow } from '../../lib/alerts';
 
 // Pure functions: plain inputs in, plain values out. No database, fetch, or clock.
 const row: AlertRow = {
   alert_id: 7,
   created_at: '2026-11-19T15:05:00Z',
   update_type: 'Document published',
+  previous_value: null,
   new_value: 'Budget Attachment',
   detected_at: '2026-11-19T15:05:00Z',
   meeting_id: 42,
@@ -23,7 +24,7 @@ describe('alertHeadline (SRS-404.3)', () => {
   });
 
   it('falls back to a general headline for other updates', () => {
-    expect(alertHeadline('Start time changed')).toBe('Meeting updated');
+    expect(alertHeadline('Agenda item removed')).toBe('Meeting updated');
   });
 });
 
@@ -33,6 +34,7 @@ describe('describeAlert (SRS-404.3)', () => {
       id: 7,
       headline: 'New document',
       detail: 'Budget Attachment',
+      change: null,
       meetingId: 42,
       meetingTitle: 'City Council',
       meetingHref: '/meetings/42',
@@ -60,5 +62,52 @@ describe('describeAlert (SRS-404.3)', () => {
       [7, 'New document'],
       [3, 'New agenda item'],
     ]);
+  });
+});
+
+// SRS-402.7: a change alert carries the previous value and the new value.
+const moved: AlertRow = {
+  ...row,
+  update_type: 'Start time changed',
+  previous_value: '2026-12-02T00:00:00Z', // Tuesday 7:00 PM in Salem
+  new_value: '2026-12-04T00:00:00Z', // Thursday 7:00 PM in Salem
+};
+
+describe('change alerts (SRS-402.7)', () => {
+  it('shows Tuesday as the previous value and Thursday as the new value', () => {
+    const view = describeAlert(moved);
+    expect(view.headline).toBe('Start time changed');
+    expect(view.change).toEqual({
+      previous: 'Tue, 12/01/2026 7:00 PM ET',
+      current: 'Thu, 12/03/2026 7:00 PM ET',
+    });
+    expect(view.detail).toBeNull();
+  });
+
+  it('names each kind of schedule change', () => {
+    expect(alertHeadline('Location changed')).toBe('Location changed');
+    expect(alertHeadline('Online link changed')).toBe('Online link changed');
+    expect(alertHeadline('Cancellation changed')).toBe('Cancellation status changed');
+  });
+
+  it('takes the weekday from the town time zone, not from UTC', () => {
+    // 2026-12-02T00:00Z is already Wednesday in UTC, still Tuesday in Chicago.
+    expect(formatChangedValue('Start time changed', '2026-12-02T00:00:00Z', 'America/Chicago')).toBe(
+      'Tue, 12/01/2026 6:00 PM CT',
+    );
+  });
+
+  it('puts the cancellation status into words', () => {
+    expect(formatChangedValue('Cancellation changed', 'false', 'America/New_York')).toBe('Not canceled');
+    expect(formatChangedValue('Cancellation changed', 'true', 'America/New_York')).toBe('Canceled');
+  });
+
+  it('keeps a location or link as the source sent it', () => {
+    expect(formatChangedValue('Location changed', 'Town Hall', 'America/New_York')).toBe('Town Hall');
+  });
+
+  it('says when the source provided no value', () => {
+    const view = describeAlert({ ...row, update_type: 'Location changed', previous_value: 'Town Hall', new_value: null });
+    expect(view.change).toEqual({ previous: 'Town Hall', current: 'Not provided by the source' });
   });
 });

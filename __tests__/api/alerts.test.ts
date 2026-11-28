@@ -31,6 +31,7 @@ const alert = {
   alert_id: 7,
   created_at: '2026-11-19T15:05:00Z',
   update_type: 'Document published',
+  previous_value: null,
   new_value: 'Budget Attachment',
   detected_at: '2026-11-19T15:05:00Z',
   meeting_id: 42,

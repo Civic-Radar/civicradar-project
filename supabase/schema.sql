@@ -1335,10 +1335,10 @@ create table user_alerts (
 
 -- Function: list_user_alerts
 -- Reviewed by: EG (Erick Gonzalez)
--- Supports: SRS-404.3
+-- Supports: SRS-402.7, SRS-404.3
 -- Purpose: Returns a resident's in-app alerts for meeting updates, newest
---          first: what changed (update_type and new_value, e.g. the new
---          document's title), when it was found, and the meeting with its town
+--          first: what changed (update_type, previous_value, and new_value, e.g.
+--          the old and new start time, or the new document's title), when it was found, and the meeting with its town
 --          and town time zone so the page can show local times. Upcoming-meeting
 --          alerts (update_id NULL, SRS-402.1) are not built yet, so only alerts
 --          with an update are returned.
@@ -1348,6 +1348,7 @@ create function public.list_user_alerts (p_user_id UUID) RETURNS table (
   alert_id BIGINT,
   created_at TIMESTAMPTZ,
   update_type VARCHAR(30),
+  previous_value TEXT,
   new_value TEXT,
   detected_at TIMESTAMPTZ,
   meeting_id BIGINT,
@@ -1360,7 +1361,7 @@ set
   search_path = pg_catalog,
   public -- Supabase: pin the search path (linter 0011)
   as $$
-  SELECT ua.alert_id, ua.created_at, mu.update_type, mu.new_value, mu.detected_at,
+  SELECT ua.alert_id, ua.created_at, mu.update_type, mu.previous_value, mu.new_value, mu.detected_at,
          m.meeting_id, m.title, m.start_at, t.name, t.meeting_time_zone
   FROM user_alerts ua
   JOIN meeting_updates mu ON mu.update_id = ua.update_id AND mu.meeting_id = ua.meeting_id

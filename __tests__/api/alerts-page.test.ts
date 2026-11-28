@@ -20,6 +20,7 @@ const row: AlertRow = {
   alert_id: 7,
   created_at: '2026-11-19T15:05:00Z',
   update_type: 'Agenda item added',
+  previous_value: null,
   new_value: 'New housing item',
   detected_at: '2026-11-19T15:05:00Z',
   meeting_id: 42,
@@ -54,5 +55,21 @@ describe('Alerts page (SRS-404.3)', () => {
 
   it('says there are no updates yet when the list is empty', () => {
     expect(render([])).toContain('No updates yet.');
+  });
+});
+
+describe('Alerts page change alerts (SRS-402.7)', () => {
+  it('shows Tuesday as the previous value and Thursday as the new value', () => {
+    const html = render([
+      { ...row, update_type: 'Start time changed', previous_value: '2026-12-02T00:00:00Z', new_value: '2026-12-04T00:00:00Z' },
+    ]);
+    expect(html).toContain('Start time changed');
+    expect(html).toMatch(/Previous<\/dt><dd[^>]*>Tue, 12\/01\/2026 7:00 PM ET/);
+    expect(html).toMatch(/New<\/dt><dd[^>]*>Thu, 12\/03\/2026 7:00 PM ET/);
+    expect(html).not.toContain('2026-12-02T00:00:00Z');
+  });
+
+  it('shows no previous or new labels on new material', () => {
+    expect(render([row])).not.toContain('Previous');
   });
 });
