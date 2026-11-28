@@ -39,9 +39,10 @@
 --      in the same transaction as the insert (SRS-404.7).
 --   9. public.process_successful_check() runs at the end of a successful
 --      check of a town: it records one update per changed schedule detail
---      against each meeting's baseline (SRS-404.6), then saves the town's
---      latest meeting and document values as the baseline (SRS-404.5). It also
---      records each new document, agenda item, and recording on a meeting an
+--      against each meeting's baseline (SRS-404.6), with one in-app change
+--      alert for each resident the meeting is relevant to (SRS-402.3), then
+--      saves the town's latest meeting and document values as the baseline
+--      (SRS-404.5). It also records each new document, agenda item, and recording on a meeting an
 --      earlier successful check already covered, with one in-app alert for each
 --      resident the meeting is relevant to (SRS-404.3); a meeting's first
 --      retrieval records nothing (SRS-404.10). A check that is not successful
@@ -1109,7 +1110,7 @@ create table meeting_updates (
 
 -- Function: process_successful_check
 -- Reviewed by: EG (Erick Gonzalez)
--- Supports: SRS-404.3, SRS-404.5, SRS-404.6, SRS-404.9, SRS-404.10
+-- Supports: SRS-402.3, SRS-404.3, SRS-404.5, SRS-404.6, SRS-404.9, SRS-404.10
 -- Purpose: Runs once at the end of a successful check of a town. For each of
 --          the town's meetings it records one meeting_updates row for each
 --          schedule detail (start time, location, online link, cancellation)
@@ -1125,6 +1126,9 @@ create table meeting_updates (
 --          nothing, because there is no previous value to compare against.
 --          Start times are stored as UTC ISO 8601 text and cancellation as
 --          true/false.
+--          Change alerts (SRS-402.3): each of those schedule updates gets one
+--          user_alerts row for every resident the meeting is relevant to, by
+--          the same rule as new material below.
 --          New material (SRS-404.3): each document, agenda item, and recording
 --          not yet in a baseline gets one update ('Document published',
 --          'Agenda item added', 'Recording published', with its title or link
@@ -1146,6 +1150,8 @@ set
 DECLARE
   v_town_id INTEGER;
   m RECORD;
+  v_update_id BIGINT;
+  v_schedule_updates BIGINT[] := '{}'; -- updates to alert as changes (SRS-402.3)
 BEGIN
   SELECT c.town_id INTO v_town_id
   FROM source_checks c
@@ -1186,22 +1192,30 @@ BEGIN
         'Start time changed',
         to_char(m.base_start_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
         to_char(m.start_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
-      );
+      )
+      RETURNING update_id INTO v_update_id;
+      v_schedule_updates := v_schedule_updates || v_update_id;
     END IF;
 
     IF m.location IS DISTINCT FROM m.base_location THEN
       INSERT INTO meeting_updates (meeting_id, update_type, previous_value, new_value)
-      VALUES (m.meeting_id, 'Location changed', m.base_location, m.location);
+      VALUES (m.meeting_id, 'Location changed', m.base_location, m.location)
+      RETURNING update_id INTO v_update_id;
+      v_schedule_updates := v_schedule_updates || v_update_id;
     END IF;
 
     IF m.online_link IS DISTINCT FROM m.base_online_link THEN
       INSERT INTO meeting_updates (meeting_id, update_type, previous_value, new_value)
-      VALUES (m.meeting_id, 'Online link changed', m.base_online_link, m.online_link);
+      VALUES (m.meeting_id, 'Online link changed', m.base_online_link, m.online_link)
+      RETURNING update_id INTO v_update_id;
+      v_schedule_updates := v_schedule_updates || v_update_id;
     END IF;
 
     IF m.is_canceled IS DISTINCT FROM m.base_is_canceled THEN
       INSERT INTO meeting_updates (meeting_id, update_type, previous_value, new_value)
-      VALUES (m.meeting_id, 'Cancellation changed', m.base_is_canceled::text, m.is_canceled::text);
+      VALUES (m.meeting_id, 'Cancellation changed', m.base_is_canceled::text, m.is_canceled::text)
+      RETURNING update_id INTO v_update_id;
+      v_schedule_updates := v_schedule_updates || v_update_id;
     END IF;
 
     UPDATE meeting_baselines
@@ -1213,9 +1227,10 @@ BEGIN
     WHERE meeting_id = m.meeting_id;
   END LOOP;
 
-  -- New material (SRS-404.3), only on meetings an earlier successful check
-  -- covered, so a meeting's first retrieval stays quiet (SRS-404.10). The
-  -- unique indexes on meeting_updates keep a document or recording from being
+  -- Alerts. Schedule changes (SRS-402.3) were collected above; they need a
+  -- saved baseline, so a first retrieval has none. New material (SRS-404.3) is
+  -- recorded only on meetings an earlier successful check covered, so a
+  -- meeting's first retrieval stays quiet (SRS-404.10). The unique indexes on meeting_updates keep a document or recording from being
   -- announced twice, and user_alerts' unique (user_id, update_id) keeps each
   -- resident to one alert per update.
   WITH checked_before AS (
@@ -1253,14 +1268,21 @@ BEGIN
     WHERE r.baselined_at IS NULL
     ON CONFLICT DO NOTHING
     RETURNING update_id, meeting_id
+  ),
+  alertable AS (
+    SELECT update_id, meeting_id FROM new_updates
+    UNION ALL
+    SELECT su.update_id, su.meeting_id
+    FROM meeting_updates su
+    WHERE su.update_id = ANY (v_schedule_updates)
   )
   INSERT INTO user_alerts (user_id, meeting_id, update_id)
   SELECT ufm.user_id, nu.meeting_id, nu.update_id
-  FROM new_updates nu
+  FROM alertable nu
   JOIN user_followed_meetings ufm ON ufm.meeting_id = nu.meeting_id
   UNION
   SELECT uft.user_id, nu.meeting_id, nu.update_id
-  FROM new_updates nu
+  FROM alertable nu
   JOIN meetings m2 ON m2.meeting_id = nu.meeting_id
   JOIN user_followed_towns uft ON uft.town_id = m2.town_id
   JOIN towns t ON t.town_id = uft.town_id AND t.removed_at IS NULL
