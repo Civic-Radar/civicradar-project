@@ -62,7 +62,8 @@ export default function AlertsList() {
 
 /**
  * The loaded alerts, newest first. Each one says what is new (agenda item,
- * document, or recording), names it, and links to its meeting (SRS-404.3).
+ * document, or recording) and names it (SRS-404.3), or shows a schedule
+ * change's previous and new values (SRS-402.7), and links to its meeting.
  */
 export function AlertCards({ alerts }: { alerts: AlertView[] }) {
   if (alerts.length === 0) {
@@ -71,7 +72,7 @@ export function AlertCards({ alerts }: { alerts: AlertView[] }) {
         <EmptyArt scene="tree" />
         <p className="text-base font-semibold text-fg">No updates yet.</p>
         <p className="max-w-sm text-sm">
-          When a meeting you follow gets a new agenda item, document, or recording, it will show up here.
+          When a meeting that matters to you changes or gets a new agenda item, document, or recording, it will show up here.
         </p>
       </div>
     );
@@ -90,6 +91,14 @@ export function AlertCards({ alerts }: { alerts: AlertView[] }) {
                 <Badge tone="info">{alert.headline}</Badge>
                 {alert.detail ? (
                   <p className="break-words text-base font-semibold leading-relaxed text-fg">{alert.detail}</p>
+                ) : null}
+                {alert.change ? (
+                  <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm leading-relaxed">
+                    <dt className="text-fg-muted">Previous</dt>
+                    <dd className="break-all text-fg-muted">{alert.change.previous}</dd>
+                    <dt className="text-fg-muted">New</dt>
+                    <dd className="break-all font-semibold text-fg">{alert.change.current}</dd>
+                  </dl>
                 ) : null}
               </div>
               <ArrowUpRight aria-hidden="true" className="mt-1 h-4 w-4 shrink-0 text-fg-subtle" />
