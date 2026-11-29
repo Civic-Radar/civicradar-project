@@ -1140,6 +1140,9 @@ create table meeting_updates (
 --          that ended after the meeting was first retrieved. Material found in
 --          a meeting's first retrieval just joins the baseline (SRS-404.10).
 --          Agenda items already removed at the source are not announced.
+--          Two runs for the same town never overlap: the second waits for the
+--          first to finish, so each change is recorded and alerted once even if
+--          two checks end at the same time (bug #806). Other towns don't wait.
 -- Supabase: not in database/schema.sql; runTownRetrieval calls it after a fully
 --           successful run. Only the service role may run it.
 create function public.process_successful_check (p_check_id BIGINT) RETURNS void LANGUAGE plpgsql SECURITY INVOKER
@@ -1165,6 +1168,12 @@ BEGIN
   IF NOT FOUND THEN
     RETURN;
   END IF;
+
+  -- One run per town at a time (bug #806). A second run waits here until the
+  -- first commits or rolls back; each later statement then sees what the first
+  -- one saved, so nothing is announced twice. Released when the transaction
+  -- ends.
+  PERFORM pg_advisory_xact_lock(hashtext('process_successful_check'), v_town_id);
 
   INSERT INTO meeting_baselines (meeting_id, start_at, location, online_link, is_canceled)
   SELECT meeting_id, start_at, location, online_link, is_canceled
