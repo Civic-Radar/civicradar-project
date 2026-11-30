@@ -7,6 +7,7 @@ export type AlertRow = {
   update_type: string;
   previous_value: string | null; // the value before a schedule change
   new_value: string | null;
+  material_type: string | null; // 'Minutes', 'Agenda', 'Packet', 'Other', or 'Recording'; null for other updates
   detected_at: string;
   meeting_id: number;
   meeting_title: string | null;
@@ -50,6 +51,28 @@ const HEADLINES: Record<string, string> = {
 
 const NOT_PROVIDED = 'Not provided by the source';
 
+/**
+ * SRS-403.1: minutes or a recording found once the meeting's start time has
+ * passed is a meeting-record alert, named "Minutes available" or "Recording
+ * available". Anything else, anything found before the start, and a meeting
+ * with no start time return null and keep their usual headline.
+ *
+ * start_at is the meeting's start as it is now. If the source later moves the
+ * meeting past the day the file was found, the alert goes back to its usual
+ * headline. That is accepted: a meeting that already has minutes or a recording
+ * is very unlikely to be moved, and the meeting's start at detection time is
+ * not stored anywhere.
+ */
+export function meetingRecordHeadline(row: Pick<AlertRow, 'material_type' | 'start_at' | 'detected_at'>): string | null {
+  const headline =
+    row.material_type === 'Minutes' ? 'Minutes available' : row.material_type === 'Recording' ? 'Recording available' : null;
+  if (!headline || !row.start_at) return null;
+  const start = Date.parse(row.start_at);
+  const found = Date.parse(row.detected_at);
+  if (Number.isNaN(start) || Number.isNaN(found) || found < start) return null;
+  return headline;
+}
+
 /** The headline for an update type, e.g. 'Document published' -> 'New document'. */
 export function alertHeadline(updateType: string): string {
   return HEADLINES[updateType] ?? 'Meeting updated';
@@ -91,7 +114,7 @@ export function describeAlert(row: AlertRow): AlertView {
     : null;
   return {
     id: row.alert_id,
-    headline: alertHeadline(row.update_type),
+    headline: meetingRecordHeadline(row) ?? alertHeadline(row.update_type),
     detail,
     change,
     meetingId: row.meeting_id,

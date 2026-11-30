@@ -33,6 +33,7 @@ const alert = {
   update_type: 'Document published',
   previous_value: null,
   new_value: 'Budget Attachment',
+  material_type: 'Packet',
   detected_at: '2026-11-19T15:05:00Z',
   meeting_id: 42,
   meeting_title: 'City Council',
