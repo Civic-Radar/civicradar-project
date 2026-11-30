@@ -122,3 +122,16 @@ describe('Alerts page change alerts (SRS-402.7)', () => {
     expect(render([row])).not.toContain('Previous');
   });
 });
+
+describe('Alerts page upcoming-meeting alerts (SRS-402.1)', () => {
+  it('says the meeting is coming up and when it starts', () => {
+    const html = render([
+      { ...row, update_type: null, new_value: null, start_at: '2026-12-04T00:00:00Z', detected_at: '2026-11-30T15:00:00Z' },
+    ]);
+    expect(html).toContain('Upcoming meeting');
+    expect(html).toContain('City Council');
+    expect(html).toContain('12/03/2026 7:00 PM ET');
+    expect(html).toContain('href="/meetings/42"');
+    expect(html).not.toContain('Previous');
+  });
+});

@@ -61,7 +61,7 @@ BEGIN
   PERFORM process_successful_check(c);
 
   -- 1. The first retrieval has nothing to compare against, so no alert.
-  IF EXISTS (SELECT 1 FROM user_alerts WHERE meeting_id = m) THEN
+  IF EXISTS (SELECT 1 FROM user_alerts WHERE meeting_id = m AND update_id IS NOT NULL) THEN
     RAISE EXCEPTION 'CHECK FAILED: The first retrieval creates no change alert';
   END IF;
 
@@ -92,7 +92,7 @@ BEGIN
   INSERT INTO source_checks (town_id, started_at, ended_at, changes_found)
     VALUES (test_town, '2026-11-15 09:59+00', '2026-11-15 10:05+00', false) RETURNING check_id INTO c;
   PERFORM process_successful_check(c);
-  SELECT count(*) INTO n FROM user_alerts WHERE meeting_id = m;
+  SELECT count(*) INTO n FROM user_alerts WHERE meeting_id = m AND update_id IS NOT NULL;
   IF n <> 3 THEN
     RAISE EXCEPTION 'CHECK FAILED: A check with nothing changed adds no alert (got % alerts in all)', n;
   END IF;
@@ -119,14 +119,14 @@ BEGIN
     VALUES (test_town, '2026-11-23 09:59+00', '2026-11-23 10:05+00', false) RETURNING check_id INTO c;
   INSERT INTO source_check_collections (check_id, collection, result) VALUES (c, 'Meetings', 'Failed');
   PERFORM process_successful_check(c);
-  SELECT count(*) INTO n FROM user_alerts WHERE meeting_id = m;
+  SELECT count(*) INTO n FROM user_alerts WHERE meeting_id = m AND update_id IS NOT NULL;
   IF n <> 12 THEN
     RAISE EXCEPTION 'CHECK FAILED: A failed check creates no change alert (got % alerts in all)', n;
   END IF;
   INSERT INTO source_checks (town_id, started_at, ended_at, changes_found)
     VALUES (test_town, '2026-11-24 09:59+00', '2026-11-24 10:05+00', true) RETURNING check_id INTO c;
   PERFORM process_successful_check(c);
-  SELECT count(*) INTO n FROM user_alerts WHERE meeting_id = m;
+  SELECT count(*) INTO n FROM user_alerts WHERE meeting_id = m AND update_id IS NOT NULL;
   IF n <> 15 THEN
     RAISE EXCEPTION 'CHECK FAILED: The next successful check alerts the change (got % alerts in all)', n;
   END IF;

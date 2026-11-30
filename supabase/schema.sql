@@ -63,6 +63,11 @@
 --  13. public.list_user_alerts() returns a resident's in-app alerts, newest
 --      first, with the meeting and what changed (SRS-404.3). Only the service
 --      role may run it.
+--  14. public.relevant_residents() returns the residents each given meeting
+--      is relevant to (Definition 6), the one rule every alert uses, and
+--      public.add_upcoming_alerts() gives each of them one upcoming-meeting
+--      alert for a future meeting (SRS-402.1). process_successful_check and
+--      replace_meeting_topics call them. Only the service role may run them.
 -- =============================================================================
 -- =============================================================================
 -- PART 1. Profile table (used by app/api/profile)
@@ -180,6 +185,10 @@ drop function IF exists public.process_successful_check (BIGINT) CASCADE;
 drop function IF exists public.mark_meeting_for_tagging () CASCADE;
 
 drop function IF exists public.list_user_alerts (UUID) CASCADE;
+
+drop function IF exists public.add_upcoming_alerts (BIGINT[]) CASCADE;
+
+drop function IF exists public.relevant_residents (BIGINT[]) CASCADE;
 
 -- -----------------------------------------------------------------------------
 -- Helper function
@@ -779,7 +788,7 @@ create table meeting_topics (
 
 -- Function: replace_meeting_topics
 -- Reviewed by: EG (Erick Gonzalez)
--- Supports: SRS-401.4
+-- Supports: SRS-401.4, SRS-402.1
 -- Purpose: Replaces a meeting's topic tags with the given list and marks the
 --          meeting Classified, in one transaction. p_tags is a JSON array of
 --          {"topic_id", "evidence_text"}; an empty array removes every tag
@@ -788,7 +797,9 @@ create table meeting_topics (
 --          sort_order, agenda_item_id order. Locking the meeting row first makes
 --          overlapping runs check one at a time; a run whose agenda is no longer
 --          the meeting's current agenda saves nothing and returns false, so tags
---          from older text never replace tags from newer text.
+--          from older text never replace tags from newer text. Once the tags
+--          are saved, residents the meeting just became relevant to get their
+--          upcoming-meeting alert (add_upcoming_alerts, SRS-402.1).
 -- Supabase: not in database/schema.sql; called by lib/meetingTagging.ts.
 create function public.replace_meeting_topics (p_meeting_id BIGINT, p_tags JSONB, p_agenda JSONB) RETURNS boolean LANGUAGE plpgsql SECURITY INVOKER
 set
@@ -823,6 +834,11 @@ BEGIN
   FROM jsonb_array_elements(p_tags) AS tag;
 
   UPDATE meetings SET topic_classification = 'Classified' WHERE meeting_id = p_meeting_id;
+
+  -- A new tag can make a future meeting relevant to town and topic followers
+  -- now, so they get the upcoming-meeting alert without waiting for the next
+  -- check (SRS-402.1).
+  PERFORM add_upcoming_alerts(ARRAY[p_meeting_id]);
   RETURN true;
 END;
 $$;
@@ -1110,7 +1126,7 @@ create table meeting_updates (
 
 -- Function: process_successful_check
 -- Reviewed by: EG (Erick Gonzalez)
--- Supports: SRS-402.3, SRS-404.3, SRS-404.5, SRS-404.6, SRS-404.9, SRS-404.10
+-- Supports: SRS-402.1, SRS-402.3, SRS-404.3, SRS-404.5, SRS-404.6, SRS-404.9, SRS-404.10
 -- Purpose: Runs once at the end of a successful check of a town. For each of
 --          the town's meetings it records one meeting_updates row for each
 --          schedule detail (start time, location, online link, cancellation)
@@ -1127,8 +1143,8 @@ create table meeting_updates (
 --          Start times are stored as UTC ISO 8601 text and cancellation as
 --          true/false.
 --          Change alerts (SRS-402.3): each of those schedule updates gets one
---          user_alerts row for every resident the meeting is relevant to, by
---          the same rule as new material below.
+--          user_alerts row for every resident the meeting is relevant to
+--          (relevant_residents).
 --          New material (SRS-404.3): each document, agenda item, and recording
 --          not yet in a baseline gets one update ('Document published',
 --          'Agenda item added', 'Recording published', with its title or link
@@ -1140,6 +1156,9 @@ create table meeting_updates (
 --          that ended after the meeting was first retrieved. Material found in
 --          a meeting's first retrieval just joins the baseline (SRS-404.10).
 --          Agenda items already removed at the source are not announced.
+--          Upcoming meetings (SRS-402.1): add_upcoming_alerts runs for every
+--          meeting of the town, so a meeting that became relevant since the
+--          last check (a new meeting, or a new follow) gets its alert now.
 --          Two runs for the same town never overlap: the second waits for the
 --          first to finish, so each change is recorded and alerted once even if
 --          two checks end at the same time (bug #806). Other towns don't wait.
@@ -1286,24 +1305,15 @@ BEGIN
     WHERE su.update_id = ANY (v_schedule_updates)
   )
   INSERT INTO user_alerts (user_id, meeting_id, update_id)
-  SELECT ufm.user_id, nu.meeting_id, nu.update_id
+  SELECT rr.user_id, nu.meeting_id, nu.update_id
   FROM alertable nu
-  JOIN user_followed_meetings ufm ON ufm.meeting_id = nu.meeting_id
-  UNION
-  SELECT uft.user_id, nu.meeting_id, nu.update_id
-  FROM alertable nu
-  JOIN meetings m2 ON m2.meeting_id = nu.meeting_id
-  JOIN user_followed_towns uft ON uft.town_id = m2.town_id
-  JOIN towns t ON t.town_id = uft.town_id AND t.removed_at IS NULL
-  WHERE EXISTS (
-    SELECT 1
-    FROM meeting_topics mtp
-    JOIN user_followed_topics uftp
-      ON uftp.topic_id = mtp.topic_id AND uftp.user_id = uft.user_id
-    JOIN topics tp ON tp.topic_id = mtp.topic_id AND tp.removed_at IS NULL
-    WHERE mtp.meeting_id = nu.meeting_id
-  )
+  JOIN relevant_residents(ARRAY(SELECT meeting_id FROM alertable)) rr ON rr.meeting_id = nu.meeting_id
   ON CONFLICT DO NOTHING;
+
+  -- Upcoming-meeting alerts (SRS-402.1), after the change alerts above so a
+  -- meeting that just got one isn't announced twice. A new follow is picked
+  -- up here at the town's next check.
+  PERFORM add_upcoming_alerts(ARRAY(SELECT meeting_id FROM meetings WHERE town_id = v_town_id));
 
   -- Material saved during an unsuccessful check stays NULL until a later
   -- successful check includes it.
@@ -1342,9 +1352,90 @@ create table user_alerts (
   unique (user_id, update_id) -- one in-app alert per resident per update (SRS-405.1)
 );
 
+-- Function: relevant_residents
+-- Reviewed by: EG (Erick Gonzalez)
+-- Supports: SRS-402.1, SRS-402.3, SRS-403.1, SRS-404.3
+-- Purpose: Returns each resident one of the given meetings is relevant to,
+--          once per resident and meeting (Definition 6): the resident follows
+--          the meeting directly, or follows its town (not removed) and one of
+--          its topic tags (topic not removed). Every alert uses this one rule.
+-- Supabase: not in database/schema.sql; called by process_successful_check
+--           and add_upcoming_alerts. Only the service role may run it.
+create function public.relevant_residents (p_meeting_ids BIGINT[]) RETURNS table (user_id UUID, meeting_id BIGINT) LANGUAGE sql STABLE SECURITY INVOKER
+set
+  search_path = pg_catalog,
+  public -- Supabase: pin the search path (linter 0011)
+  as $$
+  SELECT ufm.user_id, ufm.meeting_id
+  FROM user_followed_meetings ufm
+  WHERE ufm.meeting_id = ANY (p_meeting_ids)
+  UNION
+  SELECT uft.user_id, m.meeting_id
+  FROM meetings m
+  JOIN user_followed_towns uft ON uft.town_id = m.town_id
+  JOIN towns t ON t.town_id = uft.town_id AND t.removed_at IS NULL
+  WHERE m.meeting_id = ANY (p_meeting_ids)
+    AND EXISTS (
+      SELECT 1
+      FROM meeting_topics mtp
+      JOIN user_followed_topics uftp
+        ON uftp.topic_id = mtp.topic_id AND uftp.user_id = uft.user_id
+      JOIN topics tp ON tp.topic_id = mtp.topic_id AND tp.removed_at IS NULL
+      WHERE mtp.meeting_id = m.meeting_id
+    );
+$$;
+
+-- Supabase: only the service role may run it, never the anon key.
+revoke all on function public.relevant_residents (BIGINT[]) from public, anon, authenticated;
+
+grant execute on function public.relevant_residents (BIGINT[]) to service_role;
+
+-- Function: add_upcoming_alerts
+-- Reviewed by: EG (Erick Gonzalez)
+-- Supports: SRS-402.1, SRS-402.4
+-- Purpose: Gives each resident one upcoming-meeting alert (a user_alerts row
+--          with no update) for each of the given meetings that is upcoming
+--          (a start time in the future, not canceled, still listed by the
+--          source) and relevant to them. user_alerts_upcoming_uq keeps it to
+--          one per resident per meeting, so calling it again adds nothing; the
+--          first call that finds the meeting relevant is the one that counts.
+--          A meeting with no start time is never upcoming (SRS-402.4). A
+--          resident who already has a schedule-change alert for the meeting
+--          is skipped: it was already relevant to them, so a meeting that is
+--          un-canceled or moved into the future shows one alert, not two.
+-- Supabase: not in database/schema.sql; called by process_successful_check
+--           and replace_meeting_topics. Only the service role may run it.
+create function public.add_upcoming_alerts (p_meeting_ids BIGINT[]) RETURNS void LANGUAGE sql VOLATILE SECURITY INVOKER
+set
+  search_path = pg_catalog,
+  public -- Supabase: pin the search path (linter 0011)
+  as $$
+  INSERT INTO user_alerts (user_id, meeting_id)
+  SELECT rr.user_id, rr.meeting_id
+  FROM relevant_residents(ARRAY(
+    SELECT mt.meeting_id
+    FROM meetings mt
+    WHERE mt.meeting_id = ANY (p_meeting_ids)
+      AND mt.start_at > now() AND NOT mt.is_canceled AND mt.unlisted_at IS NULL
+  )) rr
+  WHERE NOT EXISTS (
+    SELECT 1
+    FROM user_alerts ua
+    JOIN meeting_updates mu ON mu.update_id = ua.update_id
+    WHERE ua.user_id = rr.user_id AND ua.meeting_id = rr.meeting_id
+      AND mu.update_type IN ('Start time changed', 'Location changed', 'Online link changed', 'Cancellation changed')
+  )
+  ON CONFLICT DO NOTHING;
+$$;
+
+-- Supabase: only the service role may run it, never the anon key.
+revoke all on function public.add_upcoming_alerts (BIGINT[]) from public, anon, authenticated;
+
+grant execute on function public.add_upcoming_alerts (BIGINT[]) to service_role;
+
 -- Function: list_user_alerts
 -- Reviewed by: EG (Erick Gonzalez)
--- Supports: SRS-402.7, SRS-403.1, SRS-403.2, SRS-404.3
+-- Supports: SRS-402.1, SRS-402.7, SRS-403.1, SRS-403.2, SRS-404.3
 -- Purpose: Returns a resident's in-app alerts for meeting updates, newest
 --          first: what changed (update_type, previous_value, and new_value, e.g.
 --          the old and new start time, or the new document's title), the kind
@@ -1352,9 +1443,10 @@ create table user_alerts (
 --          document type, or 'Recording'), the document's summary status and
 --          the town's CivicClerk account and file id that lib/alerts.ts builds
 --          the official PDF link from (SRS-403.2), when it was found, and the meeting with its town
---          and town time zone so the page can show local times. Upcoming-meeting
---          alerts (update_id NULL, SRS-402.1) are not built yet, so only alerts
---          with an update are returned.
+--          and town time zone so the page can show local times. An
+--          upcoming-meeting alert (SRS-402.1) has no update, so its
+--          update_type and the update's values are NULL and detected_at is
+--          when the alert was created.
 -- Supabase: not in database/schema.sql; called by GET /api/alerts. Only the
 --           service role may run it.
 create function public.list_user_alerts (p_user_id UUID) RETURNS table (
@@ -1381,9 +1473,9 @@ set
   SELECT ua.alert_id, ua.created_at, mu.update_type, mu.previous_value, mu.new_value,
          CASE WHEN mu.recording_id IS NOT NULL THEN 'Recording' ELSE d.document_type END,
          d.summary_status, t.source_account_id, d.source_file_id,
-         mu.detected_at, m.meeting_id, m.title, m.start_at, t.name, t.meeting_time_zone
+         COALESCE(mu.detected_at, ua.created_at), m.meeting_id, m.title, m.start_at, t.name, t.meeting_time_zone
   FROM user_alerts ua
-  JOIN meeting_updates mu ON mu.update_id = ua.update_id AND mu.meeting_id = ua.meeting_id
+  LEFT JOIN meeting_updates mu ON mu.update_id = ua.update_id AND mu.meeting_id = ua.meeting_id
   LEFT JOIN documents d ON d.document_id = mu.document_id
   JOIN meetings m ON m.meeting_id = ua.meeting_id
   JOIN towns t ON t.town_id = m.town_id
