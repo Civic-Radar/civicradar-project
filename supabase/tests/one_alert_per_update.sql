@@ -59,7 +59,7 @@ BEGIN
   PERFORM process_successful_check(c);
 
   -- 1. The first retrieval sets the baseline and alerts no one.
-  IF EXISTS (SELECT 1 FROM user_alerts WHERE meeting_id = m) THEN
+  IF EXISTS (SELECT 1 FROM user_alerts WHERE meeting_id = m AND update_id IS NOT NULL) THEN
     RAISE EXCEPTION 'CHECK FAILED: The first retrieval creates no alert';
   END IF;
 
@@ -100,16 +100,16 @@ BEGIN
       RAISE EXCEPTION 'CHECK FAILED: % has one "%" alert (got %)', r.who, r.update_type, n;
     END IF;
   END LOOP;
-  SELECT count(*) INTO total FROM user_alerts WHERE meeting_id = m;
+  SELECT count(*) INTO total FROM user_alerts WHERE meeting_id = m AND update_id IS NOT NULL;
   IF total <> 6 THEN
     RAISE EXCEPTION 'CHECK FAILED: Three residents and two updates give six alerts in all (got %)', total;
   END IF;
 
   -- 4. Running the same check again adds no second alert.
   PERFORM process_successful_check(c);
-  IF (SELECT count(*) FROM user_alerts WHERE meeting_id = m) <> total THEN
+  IF (SELECT count(*) FROM user_alerts WHERE meeting_id = m AND update_id IS NOT NULL) <> total THEN
     RAISE EXCEPTION 'CHECK FAILED: Running the same check again adds no alert (got % alerts in all)',
-      (SELECT count(*) FROM user_alerts WHERE meeting_id = m);
+      (SELECT count(*) FROM user_alerts WHERE meeting_id = m AND update_id IS NOT NULL);
   END IF;
 
   -- 5. The database itself refuses a second alert for the same resident and

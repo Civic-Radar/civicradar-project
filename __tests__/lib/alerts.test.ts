@@ -226,3 +226,35 @@ describe('meeting-record alert contents (SRS-403.2)', () => {
     expect(describeAlert(row).record).toBeNull();
   });
 });
+
+// SRS-402.1: an upcoming-meeting alert has no update, so list_user_alerts
+// returns it with update_type null and the update's values null.
+const upcoming: AlertRow = {
+  ...row,
+  update_type: null,
+  new_value: null,
+  material_type: null,
+  summary_status: null,
+  source_file_id: null,
+  start_at: '2026-12-04T00:00:00Z', // Thursday 7:00 PM in Salem
+  detected_at: '2026-11-30T15:00:00Z', // found relevant on Monday
+};
+
+describe('upcoming-meeting alerts (SRS-402.1)', () => {
+  it('names an alert with no update an upcoming meeting', () => {
+    expect(alertHeadline(null)).toBe('Upcoming meeting');
+  });
+
+  it('shows the meeting and its start time, with no material or change', () => {
+    expect(describeAlert(upcoming)).toMatchObject({
+      headline: 'Upcoming meeting',
+      detail: null,
+      change: null,
+      record: null,
+      meetingTitle: 'City Council',
+      meetingHref: '/meetings/42',
+      meetingStart: '12/03/2026 7:00 PM ET',
+      foundAt: '11/30/2026 10:00 AM ET',
+    });
+  });
+});

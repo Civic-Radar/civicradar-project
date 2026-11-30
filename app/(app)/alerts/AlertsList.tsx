@@ -62,7 +62,8 @@ export default function AlertsList() {
 
 /**
  * The loaded alerts, newest first. Each one says what is new (agenda item,
- * document, or recording) and names it (SRS-404.3), or shows a schedule
+ * document, or recording) and names it (SRS-404.3), says a relevant meeting
+ * is coming up (SRS-402.1), or shows a schedule
  * change's previous and new values (SRS-402.7), and links to its meeting.
  * A meeting-record alert also shows the meeting date, the material's title,
  * type, and summary status, and links to the official file (SRS-403.2).
@@ -76,7 +77,7 @@ export function AlertCards({ alerts }: { alerts: AlertView[] }) {
         <EmptyArt scene="tree" />
         <p className="text-base font-semibold text-fg">No updates yet.</p>
         <p className="max-w-sm text-sm">
-          When a meeting that matters to you changes or gets a new agenda item, document, or recording, it will show up here.
+          When a meeting that matters to you is coming up, changes, or gets a new agenda item, document, or recording, it will show up here.
         </p>
       </div>
     );

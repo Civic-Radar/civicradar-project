@@ -5,14 +5,14 @@ import { civicClerkFileUrl } from './sources/civicclerk';
 export type AlertRow = {
   alert_id: number;
   created_at: string;
-  update_type: string;
+  update_type: string | null; // null for an upcoming-meeting alert (SRS-402.1), which has no update
   previous_value: string | null; // the value before a schedule change
   new_value: string | null;
   material_type: string | null; // 'Minutes', 'Agenda', 'Packet', 'Other', or 'Recording'; null for other updates
   summary_status: string | null; // a document's 'Pending', 'Complete', or 'Failed'; null for anything else
   source_account_id: string | null; // the town's CivicClerk account, e.g. 'salemma'
   source_file_id: string | null; // the document's CivicClerk file id; null for anything else
-  detected_at: string;
+  detected_at: string; // when the update was found; for an upcoming-meeting alert, when the alert was created
   meeting_id: number;
   meeting_title: string | null;
   start_at: string | null;
@@ -132,8 +132,12 @@ export function describeMeetingRecord(row: AlertRow): MeetingRecord | null {
   };
 }
 
-/** The headline for an update type, e.g. 'Document published' -> 'New document'. */
-export function alertHeadline(updateType: string): string {
+/**
+ * The headline for an update type, e.g. 'Document published' -> 'New document'.
+ * An alert with no update is an upcoming-meeting alert (SRS-402.1).
+ */
+export function alertHeadline(updateType: string | null): string {
+  if (updateType === null) return 'Upcoming meeting';
   return HEADLINES[updateType] ?? 'Meeting updated';
 }
 
@@ -163,12 +167,12 @@ export function formatChangedValue(updateType: string, value: string | null, tim
  * the same view, and times are shown in the meeting's town time zone.
  */
 export function describeAlert(row: AlertRow): AlertView {
-  const isChange = row.update_type in CHANGE_HEADLINES;
-  const detail = !isChange && row.new_value?.trim() ? row.new_value.trim() : null;
-  const change = isChange
+  const changeType = row.update_type !== null && row.update_type in CHANGE_HEADLINES ? row.update_type : null;
+  const detail = !changeType && row.new_value?.trim() ? row.new_value.trim() : null;
+  const change = changeType
     ? {
-        previous: formatChangedValue(row.update_type, row.previous_value, row.meeting_time_zone),
-        current: formatChangedValue(row.update_type, row.new_value, row.meeting_time_zone),
+        previous: formatChangedValue(changeType, row.previous_value, row.meeting_time_zone),
+        current: formatChangedValue(changeType, row.new_value, row.meeting_time_zone),
       }
     : null;
   return {

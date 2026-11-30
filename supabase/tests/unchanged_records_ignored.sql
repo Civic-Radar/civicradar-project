@@ -101,7 +101,7 @@ BEGIN
   END IF;
 
   -- 4. With no update record there is nothing to alert.
-  IF EXISTS (SELECT 1 FROM user_alerts WHERE user_id = alice) THEN
+  IF EXISTS (SELECT 1 FROM user_alerts WHERE user_id = alice AND update_id IS NOT NULL) THEN
     RAISE EXCEPTION 'CHECK FAILED: An unchanged check creates no alert';
   END IF;
 
