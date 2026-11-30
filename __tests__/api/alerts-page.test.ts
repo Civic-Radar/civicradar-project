@@ -23,6 +23,9 @@ const row: AlertRow = {
   previous_value: null,
   new_value: 'New housing item',
   material_type: null,
+  summary_status: null,
+  source_account_id: 'salemma',
+  source_file_id: null,
   detected_at: '2026-11-19T15:05:00Z',
   meeting_id: 42,
   meeting_title: 'City Council',
@@ -62,6 +65,36 @@ describe('Alerts page (SRS-404.3)', () => {
     ]);
     expect(html).toContain('Minutes available');
     expect(html).toContain('Minutes 2026-11-24');
+  });
+
+  // SRS-403.2
+  it('shows every detail of a minutes alert whose summary is Pending', () => {
+    const html = render([
+      {
+        ...row,
+        update_type: 'Document published',
+        new_value: 'Minutes 2026-11-24',
+        material_type: 'Minutes',
+        summary_status: 'Pending',
+        source_file_id: '1234',
+        detected_at: '2026-11-26T15:00:00Z',
+      },
+    ]);
+    expect(html).toContain('City Council'); // meeting title
+    expect(html).toContain('Tue, 11/24/2026'); // meeting date
+    expect(html).toContain('Minutes 2026-11-24'); // material title
+    expect(html).toMatch(/Type<\/dt><dd[^>]*>Minutes</); // material type
+    expect(html).toMatch(/Summary<\/dt><dd[^>]*>Pending</); // summary status
+    expect(html).toContain('href="https://salemma.api.civicclerk.com/v1/Meetings/GetMeetingFileStream(fileId=1234,plainText=false)"');
+    expect(html).toContain('href="/meetings/42"'); // meeting details link
+  });
+
+  it('opens the file in a new tab without nesting it inside the meeting link', () => {
+    const html = render([
+      { ...row, update_type: 'Document published', new_value: 'Minutes', material_type: 'Minutes', summary_status: 'Pending', source_file_id: '1234', detected_at: '2026-11-26T15:00:00Z' },
+    ]);
+    expect(html).toContain('target="_blank" rel="noopener noreferrer"');
+    expect(html).not.toMatch(/<a [^>]*>(?:(?!<\/a>).)*<a /s);
   });
 
   it('lists every update, newest first as given', () => {

@@ -4,6 +4,7 @@ import {
   describeAlert,
   describeAlerts,
   formatChangedValue,
+  describeMeetingRecord,
   meetingRecordHeadline,
   type AlertRow,
 } from '../../lib/alerts';
@@ -16,6 +17,9 @@ const row: AlertRow = {
   previous_value: null,
   new_value: 'Budget Attachment',
   material_type: 'Packet',
+  summary_status: 'Complete',
+  source_account_id: 'salemma',
+  source_file_id: '901',
   detected_at: '2026-11-19T15:05:00Z',
   meeting_id: 42,
   meeting_title: 'City Council',
@@ -43,6 +47,7 @@ describe('describeAlert (SRS-404.3)', () => {
       headline: 'New document',
       detail: 'Budget Attachment',
       change: null,
+      record: null,
       meetingId: 42,
       meetingTitle: 'City Council',
       meetingHref: '/meetings/42',
@@ -163,5 +168,61 @@ describe('meeting-record alerts (SRS-403.1)', () => {
 
   it('leaves alerts without material alone', () => {
     expect(meetingRecordHeadline({ ...minutes, material_type: null })).toBeNull();
+  });
+});
+
+// SRS-403.2: a meeting-record alert carries everything listed in the requirement.
+describe('meeting-record alert contents (SRS-403.2)', () => {
+  const pending: AlertRow = { ...minutes, summary_status: 'Pending', source_account_id: 'salemma', source_file_id: '1234' };
+
+  it('has the meeting date, material title, type Minutes, summary Pending, and the PDF link', () => {
+    expect(describeMeetingRecord(pending)).toEqual({
+      meetingDate: 'Tue, 11/24/2026',
+      materialTitle: 'Minutes 2026-11-24',
+      materialType: 'Minutes',
+      summaryStatus: 'Pending',
+      materialUrl: 'https://salemma.api.civicclerk.com/v1/Meetings/GetMeetingFileStream(fileId=1234,plainText=false)',
+    });
+  });
+
+  it('keeps the meeting title and meeting details link beside it', () => {
+    const view = describeAlert(pending);
+    expect(view.meetingTitle).toBe('City Council');
+    expect(view.meetingHref).toBe('/meetings/42');
+    expect(view.record?.summaryStatus).toBe('Pending');
+  });
+
+  it('dates the meeting in the town time zone', () => {
+    // 2026-11-25 00:00 UTC is Tuesday evening in Salem but already Wednesday morning in Auckland
+    expect(describeMeetingRecord({ ...pending, meeting_time_zone: 'Pacific/Auckland' })?.meetingDate).toBe('Wed, 11/25/2026');
+  });
+
+  it('links a recording to itself and says it has no summary', () => {
+    const recording = describeMeetingRecord({
+      ...pending,
+      update_type: 'Recording published',
+      material_type: 'Recording',
+      new_value: 'https://example.org/video',
+      summary_status: null,
+      source_file_id: null,
+    });
+    expect(recording).toMatchObject({
+      materialTitle: 'Meeting recording',
+      materialType: 'Recording',
+      summaryStatus: 'Recordings are not summarized',
+      materialUrl: 'https://example.org/video',
+    });
+  });
+
+  it('leaves the link out when it cannot be built, and fills in what is missing', () => {
+    const view = describeMeetingRecord({ ...pending, source_file_id: null, summary_status: null, new_value: '  ' });
+    expect(view).toMatchObject({ materialUrl: null, summaryStatus: 'Not provided by the source', materialTitle: 'Not provided by the source' });
+    expect(describeMeetingRecord({ ...pending, update_type: 'Recording published', material_type: 'Recording', new_value: 'not a link' })?.materialUrl).toBeNull();
+  });
+
+  it('is only set for meeting-record alerts', () => {
+    expect(describeMeetingRecord({ ...pending, material_type: 'Packet' })).toBeNull();
+    expect(describeMeetingRecord({ ...pending, detected_at: '2026-11-24T12:00:00Z' })).toBeNull();
+    expect(describeAlert(row).record).toBeNull();
   });
 });
