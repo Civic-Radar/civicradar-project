@@ -1,4 +1,5 @@
 import { formatDashboardStart } from './dashboardMeetings';
+import { civicClerkFileUrl } from './sources/civicclerk';
 
 // One in-app alert as GET /api/alerts returns it (a list_user_alerts row).
 export type AlertRow = {
@@ -8,6 +9,9 @@ export type AlertRow = {
   previous_value: string | null; // the value before a schedule change
   new_value: string | null;
   material_type: string | null; // 'Minutes', 'Agenda', 'Packet', 'Other', or 'Recording'; null for other updates
+  summary_status: string | null; // a document's 'Pending', 'Complete', or 'Failed'; null for anything else
+  source_account_id: string | null; // the town's CivicClerk account, e.g. 'salemma'
+  source_file_id: string | null; // the document's CivicClerk file id; null for anything else
   detected_at: string;
   meeting_id: number;
   meeting_title: string | null;
@@ -19,12 +23,22 @@ export type AlertRow = {
 // SRS-402.7: the two sides of a schedule change, ready to show.
 export type AlertChange = { previous: string; current: string };
 
+// SRS-403.2: what a meeting-record alert shows besides the meeting's title.
+export type MeetingRecord = {
+  meetingDate: string; // "Tue, 10/06/2026", in the town's time zone
+  materialTitle: string;
+  materialType: string; // "Minutes" or "Recording"
+  summaryStatus: string; // "Pending", "Complete", or "Failed"; recordings have no summary
+  materialUrl: string | null; // the official PDF on CivicClerk, or the recording
+};
+
 // What the Alerts page shows for one alert.
 export type AlertView = {
   id: number;
   headline: string; // "New agenda item"
   detail: string | null; // the new material's title, or the recording link
   change: AlertChange | null; // set for schedule changes only
+  record: MeetingRecord | null; // set for meeting-record alerts only (SRS-403.2)
   meetingId: number;
   meetingTitle: string;
   meetingHref: string;
@@ -73,6 +87,51 @@ export function meetingRecordHeadline(row: Pick<AlertRow, 'material_type' | 'sta
   return headline;
 }
 
+// "Tue, 10/06/2026" in the town's time zone, or null when it can't be read.
+function formatMeetingDate(startAt: string, timeZone: string): string | null {
+  const date = new Date(startAt);
+  if (Number.isNaN(date.getTime())) return null;
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      weekday: 'short',
+      month: '2-digit',
+      day: '2-digit',
+      year: 'numeric',
+    }).formatToParts(date);
+    const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? '';
+    return `${part('weekday')}, ${part('month')}/${part('day')}/${part('year')}`;
+  } catch {
+    return null;
+  }
+}
+
+const RECORDING_SUMMARY = 'Recordings are not summarized';
+
+/**
+ * SRS-403.2: the details of a meeting-record alert, or null for any other
+ * alert. Minutes link to their official PDF on CivicClerk, built from the
+ * town's account and the file id the same way retrieval downloads it. A
+ * recording links to itself and has no summary.
+ */
+export function describeMeetingRecord(row: AlertRow): MeetingRecord | null {
+  if (!meetingRecordHeadline(row) || !row.start_at) return null;
+  const isRecording = row.material_type === 'Recording';
+  const value = row.new_value?.trim() || null;
+  const materialUrl = isRecording
+    ? value && /^https?:\/\//i.test(value) ? value : null
+    : row.source_account_id?.trim() && row.source_file_id?.trim()
+      ? civicClerkFileUrl(row.source_account_id.trim(), row.source_file_id.trim())
+      : null;
+  return {
+    meetingDate: formatMeetingDate(row.start_at, row.meeting_time_zone) ?? NOT_PROVIDED,
+    materialTitle: isRecording ? 'Meeting recording' : value ?? NOT_PROVIDED,
+    materialType: isRecording ? 'Recording' : 'Minutes',
+    summaryStatus: isRecording ? RECORDING_SUMMARY : row.summary_status?.trim() || NOT_PROVIDED,
+    materialUrl,
+  };
+}
+
 /** The headline for an update type, e.g. 'Document published' -> 'New document'. */
 export function alertHeadline(updateType: string): string {
   return HEADLINES[updateType] ?? 'Meeting updated';
@@ -117,6 +176,7 @@ export function describeAlert(row: AlertRow): AlertView {
     headline: meetingRecordHeadline(row) ?? alertHeadline(row.update_type),
     detail,
     change,
+    record: describeMeetingRecord(row),
     meetingId: row.meeting_id,
     meetingTitle: row.meeting_title?.trim() ? row.meeting_title.trim() : 'Untitled meeting',
     meetingHref: `/meetings/${row.meeting_id}`,

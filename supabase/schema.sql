@@ -1344,12 +1344,14 @@ create table user_alerts (
 
 -- Function: list_user_alerts
 -- Reviewed by: EG (Erick Gonzalez)
--- Supports: SRS-402.7, SRS-403.1, SRS-404.3
+-- Supports: SRS-402.7, SRS-403.1, SRS-403.2, SRS-404.3
 -- Purpose: Returns a resident's in-app alerts for meeting updates, newest
 --          first: what changed (update_type, previous_value, and new_value, e.g.
 --          the old and new start time, or the new document's title), the kind
 --          of material for a new document or recording (material_type: the
---          document type, or 'Recording'), when it was found, and the meeting with its town
+--          document type, or 'Recording'), the document's summary status and
+--          the town's CivicClerk account and file id that lib/alerts.ts builds
+--          the official PDF link from (SRS-403.2), when it was found, and the meeting with its town
 --          and town time zone so the page can show local times. Upcoming-meeting
 --          alerts (update_id NULL, SRS-402.1) are not built yet, so only alerts
 --          with an update are returned.
@@ -1362,6 +1364,9 @@ create function public.list_user_alerts (p_user_id UUID) RETURNS table (
   previous_value TEXT,
   new_value TEXT,
   material_type VARCHAR(10),
+  summary_status VARCHAR(10),
+  source_account_id VARCHAR(100),
+  source_file_id VARCHAR(100),
   detected_at TIMESTAMPTZ,
   meeting_id BIGINT,
   meeting_title VARCHAR(500),
@@ -1375,6 +1380,7 @@ set
   as $$
   SELECT ua.alert_id, ua.created_at, mu.update_type, mu.previous_value, mu.new_value,
          CASE WHEN mu.recording_id IS NOT NULL THEN 'Recording' ELSE d.document_type END,
+         d.summary_status, t.source_account_id, d.source_file_id,
          mu.detected_at, m.meeting_id, m.title, m.start_at, t.name, t.meeting_time_zone
   FROM user_alerts ua
   JOIN meeting_updates mu ON mu.update_id = ua.update_id AND mu.meeting_id = ua.meeting_id

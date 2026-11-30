@@ -22,6 +22,12 @@ const PORTAL_EVENT_URL = 'https://{code}.portal.civicclerk.com/event/{id}/overvi
 // is not used.
 const FILE_STREAM_URL = `${API_BASE_URL}/Meetings/GetMeetingFileStream(fileId={id},plainText=false)`;
 
+// The official link to one file's PDF on CivicClerk: what retrieval downloads,
+// and what an alert links to (SRS-403.2).
+export function civicClerkFileUrl(sourceAccountId: string, sourceFileId: string): string {
+  return FILE_STREAM_URL.replace('{code}', sourceAccountId).replace('{id}', encodeURIComponent(sourceFileId));
+}
+
 // Each Events page, body included, must arrive within this time, or the page
 // counts as failed (SRS-220.1).
 const PAGE_TIMEOUT_MS = 15_000;
@@ -161,7 +167,7 @@ function toSourceFile(file: CivicClerkPublishedFile, sourceMeetingId: string, so
     fileName,
     sourceFileType,
     documentType: toDocumentType(sourceFileType),
-    downloadUrl: FILE_STREAM_URL.replace('{code}', sourceAccountId).replace('{id}', encodeURIComponent(sourceFileId)),
+    downloadUrl: civicClerkFileUrl(sourceAccountId, sourceFileId),
     sourcePageUrl: portalEventUrl(sourceAccountId, sourceMeetingId), // no per-file page; the meeting's page for now
     sizeBytes: null, // CivicClerk sends no file size
   };
