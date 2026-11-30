@@ -22,6 +22,7 @@ const row: AlertRow = {
   update_type: 'Agenda item added',
   previous_value: null,
   new_value: 'New housing item',
+  material_type: null,
   detected_at: '2026-11-19T15:05:00Z',
   meeting_id: 42,
   meeting_title: 'City Council',
@@ -46,6 +47,21 @@ describe('Alerts page (SRS-404.3)', () => {
 
   it('links each update to its meeting', () => {
     expect(render([row])).toContain('href="/meetings/42"');
+  });
+
+  // SRS-403.1
+  it('identifies new minutes for a meeting that already happened', () => {
+    const html = render([
+      {
+        ...row,
+        update_type: 'Document published',
+        new_value: 'Minutes 2026-11-24',
+        material_type: 'Minutes',
+        detected_at: '2026-11-26T15:00:00Z',
+      },
+    ]);
+    expect(html).toContain('Minutes available');
+    expect(html).toContain('Minutes 2026-11-24');
   });
 
   it('lists every update, newest first as given', () => {
