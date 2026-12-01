@@ -144,10 +144,11 @@ export function describeMeetingRecord(row: AlertRow): MeetingRecord | null {
 
 /**
  * The headline for an update type, e.g. 'Document published' -> 'New document'.
- * An alert with no update is an upcoming-meeting alert (SRS-402.1).
+ * An alert with no update is an upcoming-meeting alert (SRS-402.1): a meeting
+ * that just started matching what the resident follows.
  */
 export function alertHeadline(updateType: string | null): string {
-  if (updateType === null) return 'Upcoming meeting';
+  if (updateType === null) return 'New meeting for you';
   return HEADLINES[updateType] ?? 'Meeting updated';
 }
 

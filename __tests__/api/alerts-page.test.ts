@@ -132,7 +132,7 @@ describe('Alerts page upcoming-meeting alerts (SRS-402.1)', () => {
     const html = render([
       { ...row, update_type: null, new_value: null, start_at: '2026-12-04T00:00:00Z', detected_at: '2026-11-30T15:00:00Z' },
     ]);
-    expect(html).toContain('Upcoming meeting');
+    expect(html).toContain('New meeting for you');
     expect(html).toContain('City Council');
     expect(html).toContain('12/03/2026 7:00 PM ET');
     expect(html).toContain('href="/meetings/42"');

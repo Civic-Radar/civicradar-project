@@ -246,12 +246,12 @@ const upcoming: AlertRow = {
 
 describe('upcoming-meeting alerts (SRS-402.1)', () => {
   it('names an alert with no update an upcoming meeting', () => {
-    expect(alertHeadline(null)).toBe('Upcoming meeting');
+    expect(alertHeadline(null)).toBe('New meeting for you');
   });
 
   it('shows the meeting and its start time, with no material or change', () => {
     expect(describeAlert(upcoming)).toMatchObject({
-      headline: 'Upcoming meeting',
+      headline: 'New meeting for you',
       detail: null,
       change: null,
       record: null,
