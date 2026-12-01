@@ -21,6 +21,12 @@ export type AlertRow = {
   // SRS-405.6: when the resident marked the alert as seen; null while it is new.
   // Optional because rows from before the read_at column was added don't have it.
   read_at?: string | null;
+  // SRS-402.2: the meeting's details an upcoming-meeting alert shows. Optional
+  // because rows from before these columns were added don't have them.
+  governing_body?: string | null; // the catalog body's name, or the name the source sent
+  location?: string | null;
+  online_link?: string | null;
+  source_url?: string | null; // the meeting on CivicClerk
 };
 
 // SRS-402.7: the two sides of a schedule change, ready to show.
@@ -35,6 +41,16 @@ export type MeetingRecord = {
   materialUrl: string | null; // the official PDF on CivicClerk, or the recording
 };
 
+// SRS-402.2: the details of an upcoming meeting. A detail the source didn't
+// provide is null and left out (SRS-402.6 will name it instead).
+export type UpcomingMeeting = {
+  governingBody: string | null;
+  start: string | null; // "Thu, 12/03/2026 7:00 PM ET", in the town's time zone
+  location: string | null;
+  onlineLink: string | null; // only an http(s) link
+  sourceUrl: string | null; // only an http(s) link
+};
+
 // What kind of news an alert is, which decides where and how the page shows it.
 export type AlertKind = 'change' | 'upcoming' | 'record' | 'material';
 
@@ -47,6 +63,7 @@ export type AlertView = {
   detail: string | null; // the new material's title, or the recording link
   change: AlertChange | null; // set for schedule changes only
   record: MeetingRecord | null; // set for meeting-record alerts only (SRS-403.2)
+  upcoming: UpcomingMeeting | null; // set for upcoming-meeting alerts only (SRS-402.2)
   meetingId: number;
   meetingTitle: string;
   meetingHref: string;
@@ -142,6 +159,30 @@ export function describeMeetingRecord(row: AlertRow): MeetingRecord | null {
   };
 }
 
+const text = (value: string | null | undefined) => value?.trim() || null;
+const httpLink = (value: string | null | undefined) => {
+  const link = text(value);
+  return link && /^https?:\/\//i.test(link) ? link : null;
+};
+
+/**
+ * SRS-402.2: the meeting details an upcoming-meeting alert shows, or null for
+ * any other alert. The title, town, and meeting details link are on every
+ * alert already. The start time is the weekday, date, and time in the town's
+ * time zone, with the zone named.
+ */
+export function describeUpcomingMeeting(row: AlertRow): UpcomingMeeting | null {
+  if (row.update_type !== null) return null;
+  const start = row.start_at ? formatDashboardStart(row.start_at, row.meeting_time_zone) : null;
+  return {
+    governingBody: text(row.governing_body),
+    start: start ? `${weekday(row.start_at!, row.meeting_time_zone)}, ${start}` : null,
+    location: text(row.location),
+    onlineLink: httpLink(row.online_link),
+    sourceUrl: httpLink(row.source_url),
+  };
+}
+
 /**
  * The headline for an update type, e.g. 'Document published' -> 'New document'.
  * An alert with no update is an upcoming-meeting alert (SRS-402.1): a meeting
@@ -195,6 +236,7 @@ export function describeAlert(row: AlertRow): AlertView {
     detail,
     change,
     record,
+    upcoming: describeUpcomingMeeting(row),
     meetingId: row.meeting_id,
     meetingTitle: row.meeting_title?.trim() ? row.meeting_title.trim() : 'Untitled meeting',
     meetingHref: `/meetings/${row.meeting_id}`,
