@@ -7,6 +7,7 @@ import {
   describeMeetingRecord,
   describeUpcomingMeeting,
   meetingRecordHeadline,
+  upcomingMeetingRows,
   type AlertRow,
 } from '../../lib/alerts';
 
@@ -70,7 +71,7 @@ describe('describeAlert (SRS-404.3)', () => {
 
   it('copes with a missing title, start time, or material name', () => {
     const view = describeAlert({ ...row, meeting_title: '  ', start_at: null, new_value: null });
-    expect(view.meetingTitle).toBe('Untitled meeting');
+    expect(view.meetingTitle).toBe('Not provided by the source'); // SRS-402.6
     expect(view.meetingStart).toBeNull();
     expect(view.detail).toBeNull();
   });
@@ -287,6 +288,7 @@ describe('upcoming-meeting alert contents (SRS-402.2)', () => {
       location: 'City Hall, 93 Washington St, Salem',
       onlineLink: 'https://us02web.zoom.us/j/81234567890',
       sourceUrl: 'https://salemma.portal.civicclerk.com/event/1201/overview',
+      canceled: false,
     });
   });
 
@@ -305,13 +307,14 @@ describe('upcoming-meeting alert contents (SRS-402.2)', () => {
       location: 'City Hall, 93 Washington St, Salem',
       onlineLink: null,
       sourceUrl: 'https://salemma.portal.civicclerk.com/event/1201/overview',
+      canceled: true,
     });
   });
 
-  it('leaves out details the source did not provide', () => {
+  it('marks details the source did not provide as missing', () => {
     expect(
       describeUpcomingMeeting({ ...upcoming, governing_body: '  ', location: null, online_link: undefined, source_url: null }),
-    ).toEqual({ governingBody: null, location: null, onlineLink: null, sourceUrl: null });
+    ).toEqual({ governingBody: null, location: null, onlineLink: null, sourceUrl: null, canceled: false });
   });
 
   it('only links to http and https addresses', () => {
@@ -323,5 +326,49 @@ describe('upcoming-meeting alert contents (SRS-402.2)', () => {
   it('is only set for upcoming-meeting alerts', () => {
     expect(describeUpcomingMeeting({ ...upcoming, update_type: 'Agenda item added' })).toBeNull();
     expect(describeAlert({ ...upcoming, update_type: 'Start time changed' }).upcoming).toBeNull();
+  });
+});
+
+describe('missing upcoming-meeting alert details (SRS-402.6)', () => {
+  const full = {
+    governingBody: 'City Council',
+    location: 'City Hall, 93 Washington St, Salem',
+    onlineLink: 'https://us02web.zoom.us/j/81234567890',
+    sourceUrl: 'https://salemma.portal.civicclerk.com/event/1201/overview',
+    canceled: false,
+  };
+
+  it('shows "Not provided by the source" for an online link the source did not publish, next to the location it did', () => {
+    expect(upcomingMeetingRows({ ...full, onlineLink: null })).toEqual([
+      { label: 'Governing body', text: 'City Council', href: null },
+      { label: 'Location', text: 'City Hall, 93 Washington St, Salem', href: null },
+      { label: 'Online participation', text: 'Not provided by the source', href: null },
+      { label: 'Official source', text: 'Open on CivicClerk', href: full.sourceUrl },
+    ]);
+  });
+
+  it('names every other missing detail the same way', () => {
+    expect(upcomingMeetingRows({ governingBody: null, location: null, onlineLink: null, sourceUrl: null, canceled: false })
+      .map((r) => r.text)).toEqual(Array(4).fill('Not provided by the source'));
+  });
+
+  it('links each detail the source did publish', () => {
+    expect(upcomingMeetingRows(full).map((r) => [r.label, r.text, r.href])).toEqual([
+      ['Governing body', 'City Council', null],
+      ['Location', 'City Hall, 93 Washington St, Salem', null],
+      ['Online participation', 'Join online', full.onlineLink],
+      ['Official source', 'Open on CivicClerk', full.sourceUrl],
+    ]);
+  });
+
+  it('leaves the online link line out for a canceled meeting instead of calling it missing', () => {
+    expect(upcomingMeetingRows({ ...full, onlineLink: null, canceled: true }).map((r) => r.label)).toEqual([
+      'Governing body', 'Location', 'Official source',
+    ]);
+  });
+
+  it('counts a link that is not http or https as not provided', () => {
+    const view = describeUpcomingMeeting({ ...row, update_type: null, online_link: 'zoom meeting 812 345', source_url: null })!;
+    expect(upcomingMeetingRows(view).find((r) => r.label === 'Online participation')?.text).toBe('Not provided by the source');
   });
 });

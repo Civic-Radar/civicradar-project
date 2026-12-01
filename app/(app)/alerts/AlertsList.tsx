@@ -12,7 +12,9 @@ import SignedOutNotice from "../../components/ui/SignedOutNotice";
 import {
   describeAlerts,
   layoutAlerts,
+  NOT_PROVIDED,
   sectionAlertIds,
+  upcomingMeetingRows,
   type AlertKind,
   type AlertRow,
   type AlertSections,
@@ -359,49 +361,32 @@ function AlertDetails({ alert }: { alert: AlertView }) {
 
 // SRS-402.2: what a resident needs to plan for a new upcoming meeting. The
 // title, town, start time with time zone, and meeting details link are in the
-// card's header. Details the source didn't provide are left out. Both links sit above the stretched
-// meeting link and open in a new tab.
+// card's header. Every other detail gets a line, and one the source didn't
+// provide says "Not provided by the source" (SRS-402.6). Links sit above the
+// stretched meeting link and open in a new tab.
 function UpcomingMeetingDetails({ meeting }: { meeting: UpcomingMeeting }) {
-  const rows: [string, string][] = [];
-  if (meeting.governingBody) rows.push(["Governing body", meeting.governingBody]);
-  if (meeting.location) rows.push(["Location", meeting.location]);
   return (
-    <>
-      {rows.length > 0 ? (
-        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm leading-relaxed">
-          {rows.map(([label, value]) => (
-            <div key={label} className="contents">
-              <dt className="text-fg-muted">{label}</dt>
-              <dd className="break-words text-fg">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
-      {meeting.onlineLink || meeting.sourceUrl ? (
-        <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-          {meeting.onlineLink ? (
-            <a
-              href={meeting.onlineLink}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="relative z-10 font-semibold text-accent hover:underline"
-            >
-              Join online
-            </a>
-          ) : null}
-          {meeting.sourceUrl ? (
-            <a
-              href={meeting.sourceUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="relative z-10 font-semibold text-accent hover:underline"
-            >
-              Open on CivicClerk
-            </a>
-          ) : null}
-        </p>
-      ) : null}
-    </>
+    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm leading-relaxed">
+      {upcomingMeetingRows(meeting).map((row) => (
+        <div key={row.label} className="contents">
+          <dt className="text-fg-muted">{row.label}</dt>
+          <dd className="break-words">
+            {row.href ? (
+              <a
+                href={row.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="relative z-10 font-semibold text-accent hover:underline"
+              >
+                {row.text}
+              </a>
+            ) : (
+              <span className={row.text === NOT_PROVIDED ? "text-fg-muted" : "text-fg"}>{row.text}</span>
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 

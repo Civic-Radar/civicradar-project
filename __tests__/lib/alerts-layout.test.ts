@@ -215,3 +215,10 @@ describe('code review fixes', () => {
     expect(layout.unseen.count).toBe(2);
   });
 });
+
+describe('summary for a meeting with no title (SRS-402.6)', () => {
+  it('says "A meeting" instead of starting with "Not provided by the source"', () => {
+    const untitled = { ...planningMoved, meeting_title: null };
+    expect(layoutAlerts(describeAlerts([untitled]), now).changes[0].text).toBe('A meeting has a new start time');
+  });
+});
