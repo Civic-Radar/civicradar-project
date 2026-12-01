@@ -44,6 +44,8 @@ describe('describeAlert (SRS-404.3)', () => {
   it('identifies the new material and its meeting', () => {
     expect(describeAlert(row)).toEqual({
       id: 7,
+      kind: 'material',
+      seen: false,
       headline: 'New document',
       detail: 'Budget Attachment',
       change: null,
@@ -53,6 +55,8 @@ describe('describeAlert (SRS-404.3)', () => {
       meetingHref: '/meetings/42',
       town: 'Salem',
       meetingStart: '11/24/2026 7:00 PM ET',
+      startAt: '2026-11-25T00:00:00Z',
+      timeZone: 'America/New_York',
       foundAt: '11/19/2026 10:05 AM ET',
     });
   });
