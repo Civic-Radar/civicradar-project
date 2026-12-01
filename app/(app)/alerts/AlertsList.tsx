@@ -12,6 +12,7 @@ import SignedOutNotice from "../../components/ui/SignedOutNotice";
 import {
   describeAlerts,
   layoutAlerts,
+  meetingLabel,
   NOT_PROVIDED,
   sectionAlertIds,
   upcomingMeetingRows,
@@ -300,7 +301,7 @@ function MeetingCardView({
             variant="secondary"
             className="relative z-10 shrink-0"
             disabled={saving}
-            aria-label={`Mark as seen: ${card.meetingTitle}`}
+            aria-label={`Mark as seen: ${meetingLabel(card)}`}
             onClick={() => onMarkSeen(card.alerts.map((alert) => alert.id))}
           >
             Mark as seen
@@ -308,7 +309,7 @@ function MeetingCardView({
         ) : null}
       </header>
 
-      <ul aria-label={`Updates about ${card.meetingTitle}`} className="flex flex-col divide-y divide-line">
+      <ul aria-label={`Updates about ${meetingLabel(card)}`} className="flex flex-col divide-y divide-line">
         {card.alerts.map((alert) => (
           <li key={alert.id} className="flex flex-col gap-1.5 py-3 first:pt-0 last:pb-0">
             <AlertDetails alert={alert} />

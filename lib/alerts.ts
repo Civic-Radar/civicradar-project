@@ -420,6 +420,17 @@ function toSections(views: AlertView[], now: Date): AlertSections {
   return { upcoming: days, past, count: views.length };
 }
 
+/**
+ * A name for a meeting card in button and list labels. A meeting with no title
+ * shows "Not provided by the source" on the page (SRS-402.6), which makes a
+ * poor label and is the same for every untitled meeting, so it is named by its
+ * town and start time instead: "Salem meeting on 12/03/2026 7:00 PM ET".
+ */
+export function meetingLabel(card: Pick<MeetingCard, 'meetingTitle' | 'town' | 'meetingStart'>): string {
+  if (card.meetingTitle !== NOT_PROVIDED) return card.meetingTitle;
+  return card.meetingStart ? `${card.town} meeting on ${card.meetingStart}` : `${card.town} meeting`;
+}
+
 /** One summary line for a schedule change, e.g. "Licensing Board is canceled". */
 export function changeSummaryText(view: AlertView): string {
   // A meeting with no title shows "Not provided by the source" as its title

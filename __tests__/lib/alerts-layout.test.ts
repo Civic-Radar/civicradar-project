@@ -6,6 +6,7 @@ import {
   isUpcoming,
   describeAlerts,
   layoutAlerts,
+  meetingLabel,
   parseSeenAlertIds,
   sectionAlertIds,
   type AlertRow,
@@ -220,5 +221,17 @@ describe('summary for a meeting with no title (SRS-402.6)', () => {
   it('says "A meeting" instead of starting with "Not provided by the source"', () => {
     const untitled = { ...planningMoved, meeting_title: null };
     expect(layoutAlerts(describeAlerts([untitled]), now).changes[0].text).toBe('A meeting has a new start time');
+  });
+});
+
+describe('meetingLabel (SRS-402.6)', () => {
+  it('uses the title when there is one', () => {
+    expect(meetingLabel({ meetingTitle: 'Planning Board', town: 'Salem', meetingStart: '12/01/2026 7:00 PM ET' })).toBe('Planning Board');
+  });
+
+  it('names an untitled meeting by its town and start time, so two of them stay apart', () => {
+    const NOT = 'Not provided by the source';
+    expect(meetingLabel({ meetingTitle: NOT, town: 'Salem', meetingStart: '12/01/2026 7:00 PM ET' })).toBe('Salem meeting on 12/01/2026 7:00 PM ET');
+    expect(meetingLabel({ meetingTitle: NOT, town: 'Salem', meetingStart: null })).toBe('Salem meeting');
   });
 });

@@ -288,6 +288,15 @@ describe('Alerts page missing upcoming-meeting alert details (SRS-402.6)', () =>
     expect(html).toMatch(new RegExp(`<a [^>]*href="/meetings/1201"[^>]*>${NOT}</a>`));
   });
 
+  it('labels the untitled meeting\'s button and list by town and start time instead', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(AlertCards, { alerts: describeAlerts([{ ...base, meeting_title: null }]), now: NOW, onMarkSeen: () => {} }),
+    );
+    expect(html).toContain('aria-label="Mark as seen: Salem meeting on 12/03/2026 7:00 PM ET"');
+    expect(html).toContain('aria-label="Updates about Salem meeting on 12/03/2026 7:00 PM ET"');
+    expect(html).not.toContain(`aria-label="Mark as seen: ${NOT}"`);
+  });
+
   it('does not offer, or call missing, the online link of a meeting canceled since', () => {
     const html = render([{ ...base, is_canceled: true }]);
     expect(html).not.toContain('Online participation');
