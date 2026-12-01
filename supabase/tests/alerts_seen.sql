@@ -18,6 +18,8 @@ DO $$
 DECLARE
   test_town INTEGER;
   m BIGINT;
+  m_old BIGINT;
+  old_alert BIGINT;
   ana UUID := gen_random_uuid();
   ben UUID := gen_random_uuid();
   ana_alert BIGINT;
@@ -63,6 +65,17 @@ BEGIN
     RAISE EXCEPTION 'CHECK FAILED: Marking a seen alert again marks nothing (got %)', n;
   END IF;
 
-  RAISE EXCEPTION 'ALL CHECKS PASSED (4 checks). This error rolls back the test data.';
+  -- 5. An older alert that is still unseen is listed before Ana's newer seen
+  -- one, so seen alerts can't push it past the 100-alert limit.
+  INSERT INTO meetings (town_id, source_meeting_id, title, source_start_time, start_at, location, first_retrieved_at)
+    VALUES (test_town, 'test-seen-2', 'Test Seen Board', '2026-12-08T19:00:00', '2026-12-09 00:00+00', 'Town Hall',
+            '2026-11-01 10:00+00') RETURNING meeting_id INTO m_old;
+  INSERT INTO user_alerts (user_id, meeting_id, created_at) VALUES (ana, m_old, '2026-11-01 10:00+00')
+    RETURNING alert_id INTO old_alert;
+  IF (SELECT alert_id FROM list_user_alerts(ana) LIMIT 1) <> old_alert THEN
+    RAISE EXCEPTION 'CHECK FAILED: An older unseen alert is listed before a newer seen one';
+  END IF;
+
+  RAISE EXCEPTION 'ALL CHECKS PASSED (5 checks). This error rolls back the test data.';
 END;
 $$;

@@ -1449,7 +1449,8 @@ grant execute on function public.add_upcoming_alerts (BIGINT[]) to service_role;
 --          upcoming-meeting alert (SRS-402.1) has no update, so its
 --          update_type and the update's values are NULL and detected_at is
 --          when the alert was created. read_at is when the resident marked the
---          alert as seen, NULL while it is new (SRS-405.6).
+--          alert as seen, NULL while it is new (SRS-405.6). Unseen alerts come
+--          first, then seen ones, each newest first, up to 100 in all.
 -- Supabase: not in database/schema.sql; called by GET /api/alerts. Only the
 --           service role may run it.
 create function public.list_user_alerts (p_user_id UUID) RETURNS table (
@@ -1485,7 +1486,7 @@ set
   JOIN meetings m ON m.meeting_id = ua.meeting_id
   JOIN towns t ON t.town_id = m.town_id
   WHERE ua.user_id = p_user_id
-  ORDER BY ua.created_at DESC, ua.alert_id DESC
+  ORDER BY (ua.read_at IS NOT NULL), ua.created_at DESC, ua.alert_id DESC -- unseen first, so seen alerts never push them past the limit
   LIMIT 100;
 $$;
 

@@ -281,11 +281,23 @@ export function dayHeading(startAt: string, timeZone: string, now: Date): { key:
   return { key, label: date, date: null };
 }
 
-function isUpcoming(view: AlertView, now: Date): boolean {
+/**
+ * A meeting counts as upcoming for its whole day in the town's time zone, so a
+ * meeting that is under way keeps its changes at the top until the day ends.
+ * If the time zone can't be read, the exact start time decides.
+ */
+export function isUpcoming(view: Pick<AlertView, 'startAt' | 'timeZone'>, now: Date): boolean {
   if (!view.startAt) return false;
   const start = Date.parse(view.startAt);
-  return !Number.isNaN(start) && start >= now.getTime();
+  if (Number.isNaN(start)) return false;
+  const day = localDateKey(view.startAt, view.timeZone);
+  const today = localDateKey(now, view.timeZone);
+  return day && today ? day >= today : start >= now.getTime();
 }
+
+// Where a meeting goes when its day can't be worked out (its town's time zone
+// can't be read), so its alerts still show instead of disappearing.
+const UNKNOWN_DAY = { key: 'unknown', label: 'Date not available', date: null };
 
 function startTime(card: MeetingCard): number {
   const start = card.alerts[0]?.startAt ? Date.parse(card.alerts[0].startAt) : NaN;
@@ -322,12 +334,12 @@ function toSections(views: AlertView[], now: Date): AlertSections {
   const days: DayGroup[] = [];
   for (const card of upcomingCards) {
     const first = card.alerts[0];
-    const heading = dayHeading(first.startAt!, first.timeZone, now);
-    if (!heading) continue;
-    const last = days[days.length - 1];
-    if (last && last.key === heading.key) last.meetings.push(card);
+    const heading = dayHeading(first.startAt!, first.timeZone, now) ?? UNKNOWN_DAY;
+    const group = days.find((day) => day.key === heading.key);
+    if (group) group.meetings.push(card);
     else days.push({ ...heading, meetings: [card] });
   }
+  days.sort((a, b) => Number(a.key === UNKNOWN_DAY.key) - Number(b.key === UNKNOWN_DAY.key)); // unknown day last
 
   const past = toMeetingCards(views.filter((v) => !isUpcoming(v, now))).sort((a, b) => {
     const [x, y] = [startTime(a), startTime(b)];
@@ -359,16 +371,19 @@ export function changeSummaryText(view: AlertView): string {
 /**
  * Lays out the Alerts page. Unseen alerts are grouped into upcoming meetings
  * (by day, soonest first) and past meetings (most recent first); seen ones get
- * the same grouping in their own sections. The summary lists the unseen
+ * the same grouping in their own sections. Upcoming-meeting alerts for a
+ * meeting whose day is over are left out. The summary lists the unseen
  * schedule changes to upcoming meetings, in the order their cards appear.
  */
 export function layoutAlerts(views: AlertView[], now: Date): AlertsPageView {
-  const unseen = toSections(views.filter((v) => !v.seen), now);
+  // An "Upcoming meeting" alert means nothing once its meeting's day is over.
+  const current = views.filter((v) => v.kind !== 'upcoming' || isUpcoming(v, now));
+  const unseen = toSections(current.filter((v) => !v.seen), now);
   const changes = unseen.upcoming
     .flatMap((day) => day.meetings)
     .flatMap((card) => card.alerts.filter((a) => a.kind === 'change'))
     .map((a) => ({ alertId: a.id, meetingId: a.meetingId, text: changeSummaryText(a) }));
-  return { changes, unseen, seen: toSections(views.filter((v) => v.seen), now) };
+  return { changes, unseen, seen: toSections(current.filter((v) => v.seen), now) };
 }
 
 /** Every alert id in the given sections, for "Mark all as seen". */

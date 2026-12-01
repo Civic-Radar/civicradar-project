@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   dayHeading,
+  isUpcoming,
   describeAlerts,
   layoutAlerts,
   parseSeenAlertIds,
@@ -182,5 +183,35 @@ describe('parseSeenAlertIds (SRS-405.6)', () => {
     ['more than 100 ids', { alertIds: Array.from({ length: 101 }, (_, i) => i + 1) }],
   ])('rejects %s', (_name, body) => {
     expect(parseSeenAlertIds(body)).toBeNull();
+  });
+});
+
+describe('code review fixes', () => {
+  it('leaves out an "Upcoming meeting" alert once its meeting day is over', () => {
+    const stale = { ...councilUpcoming, start_at: '2026-11-25T00:00:00Z' }; // Tue, Nov 24
+    const layout = layoutAlerts(describeAlerts([stale]), now);
+    expect(layout.unseen.count).toBe(0);
+    expect(layout.unseen.past).toEqual([]);
+    expect(layout.seen.count).toBe(0);
+  });
+
+  it('keeps a meeting under way today as upcoming, with its change in the summary', () => {
+    // Started at 9:30 AM ET today; it is 10:00 AM now.
+    const underWay = { ...planningMoved, start_at: '2026-11-30T14:30:00Z' };
+    expect(isUpcoming({ startAt: underWay.start_at, timeZone: ET }, now)).toBe(true);
+    const layout = layoutAlerts(describeAlerts([underWay]), now);
+    expect(layout.unseen.upcoming[0].label).toBe('Today');
+    expect(layout.changes.map((c) => c.alertId)).toEqual([2]);
+  });
+
+  it('counts a meeting from yesterday evening as past', () => {
+    expect(isUpcoming({ startAt: '2026-11-30T01:00:00Z', timeZone: ET }, now)).toBe(false); // Sun, Nov 29, 8:00 PM ET
+  });
+
+  it('still shows an upcoming meeting whose time zone cannot be read, under "Date not available", last', () => {
+    const odd = { ...councilUpcoming, alert_id: 8, meeting_id: 80, meeting_time_zone: 'Not/AZone' };
+    const layout = layoutAlerts(describeAlerts([odd, planningItem]), now);
+    expect(layout.unseen.upcoming.map((d) => d.label)).toEqual(['Tomorrow', 'Date not available']);
+    expect(layout.unseen.count).toBe(2);
   });
 });

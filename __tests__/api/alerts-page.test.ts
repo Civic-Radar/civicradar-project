@@ -34,8 +34,12 @@ const row: AlertRow = {
   meeting_time_zone: 'America/New_York',
 };
 
+// A fixed "now" (Mon, Nov 30, 2026, 10:00 AM ET), so which meetings count as
+// upcoming doesn't change with the day the tests run.
+const NOW = new Date('2026-11-30T15:00:00Z');
+
 function render(rows: AlertRow[]) {
-  return renderToStaticMarkup(React.createElement(AlertCards, { alerts: describeAlerts(rows) }));
+  return renderToStaticMarkup(React.createElement(AlertCards, { alerts: describeAlerts(rows), now: NOW }));
 }
 
 describe('Alerts page (SRS-404.3)', () => {
@@ -176,8 +180,15 @@ describe('Alerts page layout (#828, SRS-405.6)', () => {
 
   it('offers Mark as seen on each meeting and for everything', () => {
     const html = renderPage([upcoming], () => {});
-    expect(html).toContain('Mark updates about City Council as seen');
+    expect(html).toContain('aria-label="Mark as seen: City Council"');
     expect(html).toContain('Mark all as seen');
+  });
+
+  it('keeps the whole card a link to the meeting, with the button above it', () => {
+    const html = renderPage([upcoming], () => {});
+    const meetingLink = html.match(/<a [^>]*href="\/meetings\/42"[^>]*>/)?.[0] ?? '';
+    expect(meetingLink).toContain('after:absolute');
+    expect(html.match(/<button[^>]*aria-label="Mark as seen: City Council"[^>]*>/)?.[0]).toContain('relative z-10');
   });
 
   it('folds seen updates away and says when everything is seen', () => {

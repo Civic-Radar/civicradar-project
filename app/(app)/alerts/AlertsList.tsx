@@ -254,7 +254,9 @@ function Sections({
 }
 
 // One meeting: its name as the largest text, then each alert about it. The
-// name links to the meeting's details page.
+// name links to the meeting's details page, and that link stretches over the
+// whole card so the card stays one big target. The Mark as seen button and the
+// file links sit above it (relative z-10), so they still work on their own.
 function MeetingCardView({
   card,
   anchor,
@@ -267,11 +269,19 @@ function MeetingCardView({
   saving: boolean;
 }) {
   return (
-    <article id={anchor ? `meeting-${card.meetingId}` : undefined} className={cardClasses("flex scroll-mt-6 flex-col gap-4")}>
+    <article
+      id={anchor ? `meeting-${card.meetingId}` : undefined}
+      className={cardClasses(
+        "relative flex scroll-mt-6 flex-col gap-4 transition hover:border-accent focus-within:ring-2 focus-within:ring-accent",
+      )}
+    >
       <header className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
           <h3 className="break-words text-lg font-semibold leading-snug text-fg">
-            <Link href={card.meetingHref} className="hover:text-accent hover:underline">
+            <Link
+              href={card.meetingHref}
+              className="after:absolute after:inset-0 after:rounded-xl after:content-[''] hover:text-accent focus:outline-none"
+            >
               {card.meetingTitle}
             </Link>
           </h3>
@@ -285,9 +295,9 @@ function MeetingCardView({
           <Button
             type="button"
             variant="secondary"
-            className="shrink-0"
+            className="relative z-10 shrink-0"
             disabled={saving}
-            aria-label={`Mark updates about ${card.meetingTitle} as seen`}
+            aria-label={`Mark as seen: ${card.meetingTitle}`}
             onClick={() => onMarkSeen(card.alerts.map((alert) => alert.id))}
           >
             Mark as seen
@@ -345,7 +355,8 @@ function AlertDetails({ alert }: { alert: AlertView }) {
 }
 
 // SRS-403.2: the meeting-record details. CivicClerk sends the PDF as a
-// download, so the link says so.
+// download, so the link says so. It sits above the stretched meeting link, so
+// clicking it gets the file instead of opening the meeting.
 function MeetingRecordDetails({ record }: { record: MeetingRecord }) {
   return (
     <>
@@ -363,7 +374,7 @@ function MeetingRecordDetails({ record }: { record: MeetingRecord }) {
           href={record.materialUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="w-fit text-sm font-semibold text-accent hover:underline"
+          className="relative z-10 w-fit text-sm font-semibold text-accent hover:underline"
         >
           {record.materialType === "Recording" ? "Watch the recording" : "Download the PDF from CivicClerk"}
         </a>
