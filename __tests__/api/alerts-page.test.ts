@@ -199,3 +199,58 @@ describe('Alerts page layout (#828, SRS-405.6)', () => {
     expect(html).not.toContain('id="meeting-42"');
   });
 });
+
+// SRS-402.2: a Salem City Council meeting with every detail published.
+describe('Alerts page upcoming-meeting alert contents (SRS-402.2)', () => {
+  const full: AlertRow = {
+    ...row,
+    alert_id: 51,
+    update_type: null,
+    new_value: null,
+    meeting_id: 1201,
+    meeting_title: 'City Council Regular Meeting',
+    start_at: '2026-12-04T00:00:00Z',
+    detected_at: '2026-11-30T15:00:00Z',
+    governing_body: 'City Council',
+    location: 'City Hall, 93 Washington St, Salem',
+    online_link: 'https://us02web.zoom.us/j/81234567890',
+    source_url: 'https://salemma.portal.civicclerk.com/event/1201/overview',
+  };
+
+  it('shows the title, town, governing body, start time with time zone, location, online link, source link, and details link', () => {
+    const html = render([full]);
+    expect(html).toContain('City Council Regular Meeting'); // title
+    expect(html).toContain('Salem · 12/03/2026 7:00 PM ET'); // town, and the start time with time zone
+    expect(html).toMatch(/Governing body<\/dt><dd[^>]*>City Council</);
+    expect(html).toMatch(/Location<\/dt><dd[^>]*>City Hall, 93 Washington St, Salem</);
+    expect(html).toMatch(/<a [^>]*href="https:\/\/us02web\.zoom\.us\/j\/81234567890"[^>]*>Join online<\/a>/);
+    expect(html).toMatch(/<a [^>]*href="https:\/\/salemma\.portal\.civicclerk\.com\/event\/1201\/overview"[^>]*>Open on CivicClerk<\/a>/);
+    expect(html).toContain('href="/meetings/1201"'); // meeting details link
+  });
+
+  it('opens both links in a new tab, above the card link instead of inside it', () => {
+    const html = render([full]);
+    for (const name of ['Join online', 'Open on CivicClerk']) {
+      const tag = html.match(new RegExp(`<a [^>]*>${name}</a>`))?.[0] ?? '';
+      expect(tag).toContain('target="_blank" rel="noopener noreferrer"');
+      expect(tag).toContain('relative z-10');
+    }
+    expect(html).not.toMatch(/<a [^>]*>(?:(?!<\/a>).)*<a /s);
+  });
+
+  it('shows the start time once, in the card header', () => {
+    expect(render([full]).match(/7:00 PM ET/g)).toHaveLength(1);
+  });
+
+  it('does not offer to join a meeting that has since been canceled', () => {
+    const html = render([{ ...full, is_canceled: true }]);
+    expect(html).not.toContain('Join online');
+    expect(html).toContain('Open on CivicClerk');
+  });
+
+  it('leaves out details the source did not provide', () => {
+    const html = render([{ ...full, governing_body: null, location: null, online_link: null, source_url: null }]);
+    expect(html).toContain('New meeting for you');
+    for (const gone of ['Governing body', 'Location', 'Join online', 'Open on CivicClerk']) expect(html).not.toContain(gone);
+  });
+});

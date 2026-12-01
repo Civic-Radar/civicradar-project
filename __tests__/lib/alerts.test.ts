@@ -5,6 +5,7 @@ import {
   describeAlerts,
   formatChangedValue,
   describeMeetingRecord,
+  describeUpcomingMeeting,
   meetingRecordHeadline,
   type AlertRow,
 } from '../../lib/alerts';
@@ -50,6 +51,7 @@ describe('describeAlert (SRS-404.3)', () => {
       detail: 'Budget Attachment',
       change: null,
       record: null,
+      upcoming: null,
       meetingId: 42,
       meetingTitle: 'City Council',
       meetingHref: '/meetings/42',
@@ -260,5 +262,66 @@ describe('upcoming-meeting alerts (SRS-402.1)', () => {
       meetingStart: '12/03/2026 7:00 PM ET',
       foundAt: '11/30/2026 10:00 AM ET',
     });
+  });
+});
+
+describe('upcoming-meeting alert contents (SRS-402.2)', () => {
+  const upcoming: AlertRow = {
+    ...row,
+    update_type: null,
+    new_value: null,
+    material_type: null,
+    summary_status: null,
+    source_file_id: null,
+    meeting_title: 'City Council Regular Meeting',
+    start_at: '2026-12-04T00:00:00Z', // Thu, Dec 3, 7:00 PM in Salem
+    governing_body: 'City Council',
+    location: 'City Hall, 93 Washington St, Salem',
+    online_link: 'https://us02web.zoom.us/j/81234567890',
+    source_url: 'https://salemma.portal.civicclerk.com/event/1201/overview',
+  };
+
+  it('has the governing body, location, online link, and source link', () => {
+    expect(describeUpcomingMeeting(upcoming)).toEqual({
+      governingBody: 'City Council',
+      location: 'City Hall, 93 Washington St, Salem',
+      onlineLink: 'https://us02web.zoom.us/j/81234567890',
+      sourceUrl: 'https://salemma.portal.civicclerk.com/event/1201/overview',
+    });
+  });
+
+  it('keeps the title, town, start time with time zone, and meeting details link beside them', () => {
+    const view = describeAlert(upcoming);
+    expect(view.meetingTitle).toBe('City Council Regular Meeting');
+    expect(view.town).toBe('Salem');
+    expect(view.meetingStart).toBe('12/03/2026 7:00 PM ET');
+    expect(view.meetingHref).toBe('/meetings/42');
+    expect(view.upcoming).not.toBeNull();
+  });
+
+  it('drops the online link once the meeting is canceled, and keeps the rest', () => {
+    expect(describeUpcomingMeeting({ ...upcoming, is_canceled: true })).toEqual({
+      governingBody: 'City Council',
+      location: 'City Hall, 93 Washington St, Salem',
+      onlineLink: null,
+      sourceUrl: 'https://salemma.portal.civicclerk.com/event/1201/overview',
+    });
+  });
+
+  it('leaves out details the source did not provide', () => {
+    expect(
+      describeUpcomingMeeting({ ...upcoming, governing_body: '  ', location: null, online_link: undefined, source_url: null }),
+    ).toEqual({ governingBody: null, location: null, onlineLink: null, sourceUrl: null });
+  });
+
+  it('only links to http and https addresses', () => {
+    const view = describeUpcomingMeeting({ ...upcoming, online_link: 'javascript:alert(1)', source_url: 'ftp://example.org' });
+    expect(view?.onlineLink).toBeNull();
+    expect(view?.sourceUrl).toBeNull();
+  });
+
+  it('is only set for upcoming-meeting alerts', () => {
+    expect(describeUpcomingMeeting({ ...upcoming, update_type: 'Agenda item added' })).toBeNull();
+    expect(describeAlert({ ...upcoming, update_type: 'Start time changed' }).upcoming).toBeNull();
   });
 });

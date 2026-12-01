@@ -19,6 +19,7 @@ import {
   type AlertView,
   type MeetingCard,
   type MeetingRecord,
+  type UpcomingMeeting,
 } from "../../../lib/alerts";
 
 type Status = "loading" | "signedOut" | "error" | "ready";
@@ -129,7 +130,7 @@ type CardsProps = {
  * grouped by day with the soonest first, and news from past meetings. Each
  * meeting is one card: its name on top, then its alerts with schedule changes
  * first. Every alert keeps its own details: what is new (SRS-404.3), that the
- * meeting is coming up (SRS-402.1), a change's previous and new values
+ * meeting is coming up with its details (SRS-402.1, SRS-402.2), a change's previous and new values
  * (SRS-402.7), or a meeting record's date, type, summary, and file link
  * (SRS-403.2). Seen alerts (SRS-405.6) fold away at the bottom.
  */
@@ -331,7 +332,9 @@ function AlertDetails({ alert }: { alert: AlertView }) {
       <Badge tone={KIND_TONES[alert.kind]} className={alert.kind === "change" ? "font-semibold" : undefined}>
         {alert.headline}
       </Badge>
-      {alert.record ? (
+      {alert.upcoming ? (
+        <UpcomingMeetingDetails meeting={alert.upcoming} />
+      ) : alert.record ? (
         <MeetingRecordDetails record={alert.record} />
       ) : alert.detail ? (
         <p className="break-words text-base font-semibold leading-relaxed text-fg">{alert.detail}</p>
@@ -348,6 +351,54 @@ function AlertDetails({ alert }: { alert: AlertView }) {
         <p className="flex items-start gap-2 text-xs text-fg-muted">
           <Clock3 aria-hidden="true" className="mt-px h-3.5 w-3.5 shrink-0" />
           Found {alert.foundAt}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+// SRS-402.2: what a resident needs to plan for a new upcoming meeting. The
+// title, town, start time with time zone, and meeting details link are in the
+// card's header. Details the source didn't provide are left out. Both links sit above the stretched
+// meeting link and open in a new tab.
+function UpcomingMeetingDetails({ meeting }: { meeting: UpcomingMeeting }) {
+  const rows: [string, string][] = [];
+  if (meeting.governingBody) rows.push(["Governing body", meeting.governingBody]);
+  if (meeting.location) rows.push(["Location", meeting.location]);
+  return (
+    <>
+      {rows.length > 0 ? (
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm leading-relaxed">
+          {rows.map(([label, value]) => (
+            <div key={label} className="contents">
+              <dt className="text-fg-muted">{label}</dt>
+              <dd className="break-words text-fg">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {meeting.onlineLink || meeting.sourceUrl ? (
+        <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          {meeting.onlineLink ? (
+            <a
+              href={meeting.onlineLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="relative z-10 font-semibold text-accent hover:underline"
+            >
+              Join online
+            </a>
+          ) : null}
+          {meeting.sourceUrl ? (
+            <a
+              href={meeting.sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="relative z-10 font-semibold text-accent hover:underline"
+            >
+              Open on CivicClerk
+            </a>
+          ) : null}
         </p>
       ) : null}
     </>

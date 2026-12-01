@@ -1437,7 +1437,7 @@ grant execute on function public.add_upcoming_alerts (BIGINT[]) to service_role;
 
 -- Function: list_user_alerts
 -- Reviewed by: EG (Erick Gonzalez)
--- Supports: SRS-402.1, SRS-402.7, SRS-403.1, SRS-403.2, SRS-404.3, SRS-405.6
+-- Supports: SRS-402.1, SRS-402.2, SRS-402.7, SRS-403.1, SRS-403.2, SRS-404.3, SRS-405.6
 -- Purpose: Returns a resident's in-app alerts for meeting updates, newest
 --          first: what changed (update_type, previous_value, and new_value, e.g.
 --          the old and new start time, or the new document's title), the kind
@@ -1451,6 +1451,11 @@ grant execute on function public.add_upcoming_alerts (BIGINT[]) to service_role;
 --          when the alert was created. read_at is when the resident marked the
 --          alert as seen, NULL while it is new (SRS-405.6). Unseen alerts come
 --          first, then seen ones, each newest first, up to 100 in all.
+--          Each alert also carries the meeting's governing body (the catalog
+--          name, or the name the source sent when no catalog body matched),
+--          location, online link, and official source link, which an
+--          upcoming-meeting alert shows (SRS-402.2), and whether the meeting
+--          is canceled now, so the page doesn't offer to join a canceled one.
 -- Supabase: not in database/schema.sql; called by GET /api/alerts. Only the
 --           service role may run it.
 create function public.list_user_alerts (p_user_id UUID) RETURNS table (
@@ -1469,7 +1474,12 @@ create function public.list_user_alerts (p_user_id UUID) RETURNS table (
   start_at TIMESTAMPTZ,
   town VARCHAR,
   meeting_time_zone VARCHAR,
-  read_at TIMESTAMPTZ
+  read_at TIMESTAMPTZ,
+  governing_body VARCHAR,
+  location VARCHAR(500),
+  online_link VARCHAR(2048),
+  source_url VARCHAR(2048),
+  is_canceled BOOLEAN
 ) LANGUAGE sql STABLE SECURITY INVOKER
 set
   search_path = pg_catalog,
@@ -1479,12 +1489,14 @@ set
          CASE WHEN mu.recording_id IS NOT NULL THEN 'Recording' ELSE d.document_type END,
          d.summary_status, t.source_account_id, d.source_file_id,
          COALESCE(mu.detected_at, ua.created_at), m.meeting_id, m.title, m.start_at, t.name, t.meeting_time_zone,
-         ua.read_at
+         ua.read_at, COALESCE(gb.name, m.source_body_name), m.location, m.online_link, m.source_url,
+         m.is_canceled
   FROM user_alerts ua
   LEFT JOIN meeting_updates mu ON mu.update_id = ua.update_id AND mu.meeting_id = ua.meeting_id
   LEFT JOIN documents d ON d.document_id = mu.document_id
   JOIN meetings m ON m.meeting_id = ua.meeting_id
   JOIN towns t ON t.town_id = m.town_id
+  LEFT JOIN governing_bodies gb ON gb.body_id = m.body_id
   WHERE ua.user_id = p_user_id
   ORDER BY (ua.read_at IS NOT NULL), ua.created_at DESC, ua.alert_id DESC -- unseen first, so seen alerts never push them past the limit
   LIMIT 100;
