@@ -18,6 +18,9 @@ export type AlertRow = {
   start_at: string | null;
   town: string;
   meeting_time_zone: string;
+  // SRS-405.6: when the resident marked the alert as seen; null while it is new.
+  // Optional because rows from before the read_at column was added don't have it.
+  read_at?: string | null;
 };
 
 // SRS-402.7: the two sides of a schedule change, ready to show.
@@ -32,9 +35,14 @@ export type MeetingRecord = {
   materialUrl: string | null; // the official PDF on CivicClerk, or the recording
 };
 
+// What kind of news an alert is, which decides where and how the page shows it.
+export type AlertKind = 'change' | 'upcoming' | 'record' | 'material';
+
 // What the Alerts page shows for one alert.
 export type AlertView = {
   id: number;
+  kind: AlertKind;
+  seen: boolean; // SRS-405.6
   headline: string; // "New agenda item"
   detail: string | null; // the new material's title, or the recording link
   change: AlertChange | null; // set for schedule changes only
@@ -44,6 +52,8 @@ export type AlertView = {
   meetingHref: string;
   town: string;
   meetingStart: string | null; // "11/24/2026 7:00 PM ET"
+  startAt: string | null; // the meeting's start as stored, for grouping by day
+  timeZone: string; // the town's time zone
   foundAt: string | null; // when the change was found, in the town's time zone
 };
 
@@ -134,10 +144,11 @@ export function describeMeetingRecord(row: AlertRow): MeetingRecord | null {
 
 /**
  * The headline for an update type, e.g. 'Document published' -> 'New document'.
- * An alert with no update is an upcoming-meeting alert (SRS-402.1).
+ * An alert with no update is an upcoming-meeting alert (SRS-402.1): a meeting
+ * that just started matching what the resident follows.
  */
 export function alertHeadline(updateType: string | null): string {
-  if (updateType === null) return 'Upcoming meeting';
+  if (updateType === null) return 'New meeting for you';
   return HEADLINES[updateType] ?? 'Meeting updated';
 }
 
@@ -175,17 +186,22 @@ export function describeAlert(row: AlertRow): AlertView {
         current: formatChangedValue(changeType, row.new_value, row.meeting_time_zone),
       }
     : null;
+  const record = describeMeetingRecord(row);
   return {
     id: row.alert_id,
+    kind: change ? 'change' : row.update_type === null ? 'upcoming' : record ? 'record' : 'material',
+    seen: Boolean(row.read_at),
     headline: meetingRecordHeadline(row) ?? alertHeadline(row.update_type),
     detail,
     change,
-    record: describeMeetingRecord(row),
+    record,
     meetingId: row.meeting_id,
     meetingTitle: row.meeting_title?.trim() ? row.meeting_title.trim() : 'Untitled meeting',
     meetingHref: `/meetings/${row.meeting_id}`,
     town: row.town,
     meetingStart: row.start_at ? formatDashboardStart(row.start_at, row.meeting_time_zone) : null,
+    startAt: row.start_at,
+    timeZone: row.meeting_time_zone,
     foundAt: formatDashboardStart(row.detected_at, row.meeting_time_zone),
   };
 }
@@ -193,4 +209,199 @@ export function describeAlert(row: AlertRow): AlertView {
 /** Every alert row the API returned, as page views, in the order given (newest first). */
 export function describeAlerts(rows: AlertRow[]): AlertView[] {
   return rows.map(describeAlert);
+}
+
+// ---------------------------------------------------------------------------
+// The Alerts page layout (#828): news grouped by meeting, upcoming meetings by
+// day, schedule changes first. Pure: the caller passes the current time.
+// ---------------------------------------------------------------------------
+
+// One meeting's card: its name and when it is, then its alerts.
+export type MeetingCard = {
+  meetingId: number;
+  meetingTitle: string;
+  meetingHref: string;
+  town: string;
+  meetingStart: string | null;
+  alerts: AlertView[]; // schedule changes first, then the rest newest first
+};
+
+// The upcoming meetings that start on one day in their town's time zone.
+export type DayGroup = {
+  key: string; // "2026-12-01"
+  label: string; // "Today", "Tomorrow", "Thursday", or "Mon, Dec 14"
+  date: string | null; // "Tue, Dec 1" under the label; null when the label is already the date
+  meetings: MeetingCard[];
+};
+
+// One line of the "changes to check before you go" summary.
+export type ChangeSummaryItem = { alertId: number; meetingId: number; text: string };
+
+export type AlertSections = {
+  upcoming: DayGroup[]; // soonest day first
+  past: MeetingCard[]; // most recent meeting first; meetings with no start time last
+  count: number; // how many alerts are in these sections
+};
+
+export type AlertsPageView = {
+  changes: ChangeSummaryItem[]; // unseen schedule changes to upcoming meetings
+  unseen: AlertSections;
+  seen: AlertSections; // SRS-405.6: folded away under "Show N updates you have already seen"
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// "2026-12-01" for a time in the given time zone, or null when it can't be read.
+function localDateKey(time: string | Date, timeZone: string): string | null {
+  const date = new Date(time);
+  if (Number.isNaN(date.getTime())) return null;
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date);
+    const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? '';
+    return `${part('year')}-${part('month')}-${part('day')}`;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The heading for a day of upcoming meetings, counted in the town's time zone:
+ * "Today", "Tomorrow", the weekday within the next week, or the date after that.
+ */
+export function dayHeading(startAt: string, timeZone: string, now: Date): { key: string; label: string; date: string | null } | null {
+  const key = localDateKey(startAt, timeZone);
+  const today = localDateKey(now, timeZone);
+  if (!key || !today) return null;
+  const date = new Intl.DateTimeFormat('en-US', { timeZone, weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(startAt));
+  const days = Math.round((Date.parse(key) - Date.parse(today)) / DAY_MS);
+  if (days === 0) return { key, label: 'Today', date };
+  if (days === 1) return { key, label: 'Tomorrow', date };
+  if (days > 1 && days < 7) {
+    return { key, label: new Intl.DateTimeFormat('en-US', { timeZone, weekday: 'long' }).format(new Date(startAt)), date };
+  }
+  return { key, label: date, date: null };
+}
+
+/**
+ * A meeting counts as upcoming for its whole day in the town's time zone, so a
+ * meeting that is under way keeps its changes at the top until the day ends.
+ * If the time zone can't be read, the exact start time decides.
+ */
+export function isUpcoming(view: Pick<AlertView, 'startAt' | 'timeZone'>, now: Date): boolean {
+  if (!view.startAt) return false;
+  const start = Date.parse(view.startAt);
+  if (Number.isNaN(start)) return false;
+  const day = localDateKey(view.startAt, view.timeZone);
+  const today = localDateKey(now, view.timeZone);
+  return day && today ? day >= today : start >= now.getTime();
+}
+
+// Where a meeting goes when its day can't be worked out (its town's time zone
+// can't be read), so its alerts still show instead of disappearing.
+const UNKNOWN_DAY = { key: 'unknown', label: 'Date not available', date: null };
+
+function startTime(card: MeetingCard): number {
+  const start = card.alerts[0]?.startAt ? Date.parse(card.alerts[0].startAt) : NaN;
+  return Number.isNaN(start) ? NaN : start;
+}
+
+// One card per meeting, in the order the meetings first appear. Within a card,
+// schedule changes come first; everything else keeps the newest-first order given.
+function toMeetingCards(views: AlertView[]): MeetingCard[] {
+  const cards = new Map<number, MeetingCard>();
+  for (const view of views) {
+    let card = cards.get(view.meetingId);
+    if (!card) {
+      card = {
+        meetingId: view.meetingId,
+        meetingTitle: view.meetingTitle,
+        meetingHref: view.meetingHref,
+        town: view.town,
+        meetingStart: view.meetingStart,
+        alerts: [],
+      };
+      cards.set(view.meetingId, card);
+    }
+    card.alerts.push(view);
+  }
+  return Array.from(cards.values(), (card) => ({
+    ...card,
+    alerts: [...card.alerts.filter((a) => a.kind === 'change'), ...card.alerts.filter((a) => a.kind !== 'change')],
+  }));
+}
+
+function toSections(views: AlertView[], now: Date): AlertSections {
+  const upcomingCards = toMeetingCards(views.filter((v) => isUpcoming(v, now))).sort((a, b) => startTime(a) - startTime(b));
+  const days: DayGroup[] = [];
+  for (const card of upcomingCards) {
+    const first = card.alerts[0];
+    const heading = dayHeading(first.startAt!, first.timeZone, now) ?? UNKNOWN_DAY;
+    const group = days.find((day) => day.key === heading.key);
+    if (group) group.meetings.push(card);
+    else days.push({ ...heading, meetings: [card] });
+  }
+  days.sort((a, b) => Number(a.key === UNKNOWN_DAY.key) - Number(b.key === UNKNOWN_DAY.key)); // unknown day last
+
+  const past = toMeetingCards(views.filter((v) => !isUpcoming(v, now))).sort((a, b) => {
+    const [x, y] = [startTime(a), startTime(b)];
+    if (Number.isNaN(x)) return Number.isNaN(y) ? 0 : 1;
+    if (Number.isNaN(y)) return -1;
+    return y - x;
+  });
+
+  return { upcoming: days, past, count: views.length };
+}
+
+/** One summary line for a schedule change, e.g. "Licensing Board is canceled". */
+export function changeSummaryText(view: AlertView): string {
+  const title = view.meetingTitle;
+  switch (view.headline) {
+    case 'Start time changed':
+      return `${title} has a new start time`;
+    case 'Location changed':
+      return `${title} has a new location`;
+    case 'Online link changed':
+      return `${title} has a new online link`;
+    case 'Cancellation status changed':
+      return view.change?.current === 'Canceled' ? `${title} is canceled` : `${title} is back on`;
+    default:
+      return `${title} changed`;
+  }
+}
+
+/**
+ * Lays out the Alerts page. Unseen alerts are grouped into upcoming meetings
+ * (by day, soonest first) and past meetings (most recent first); seen ones get
+ * the same grouping in their own sections. Upcoming-meeting alerts for a
+ * meeting whose day is over are left out. The summary lists the unseen
+ * schedule changes to upcoming meetings, in the order their cards appear.
+ */
+export function layoutAlerts(views: AlertView[], now: Date): AlertsPageView {
+  // An "Upcoming meeting" alert means nothing once its meeting's day is over.
+  const current = views.filter((v) => v.kind !== 'upcoming' || isUpcoming(v, now));
+  const unseen = toSections(current.filter((v) => !v.seen), now);
+  const changes = unseen.upcoming
+    .flatMap((day) => day.meetings)
+    .flatMap((card) => card.alerts.filter((a) => a.kind === 'change'))
+    .map((a) => ({ alertId: a.id, meetingId: a.meetingId, text: changeSummaryText(a) }));
+  return { changes, unseen, seen: toSections(current.filter((v) => v.seen), now) };
+}
+
+/** Every alert id in the given sections, for "Mark all as seen". */
+export function sectionAlertIds(sections: AlertSections): number[] {
+  return [...sections.upcoming.flatMap((day) => day.meetings), ...sections.past].flatMap((card) => card.alerts.map((a) => a.id));
+}
+
+export const MAX_SEEN_IDS = 100; // list_user_alerts returns at most 100 alerts
+
+/**
+ * SRS-405.6: reads a "mark as seen" request body, { alertIds: [1, 2] }. Returns
+ * the distinct ids, or null unless it has 1 to MAX_SEEN_IDS positive whole numbers.
+ */
+export function parseSeenAlertIds(body: unknown): number[] | null {
+  if (typeof body !== 'object' || body === null) return null;
+  const ids = (body as { alertIds?: unknown }).alertIds;
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_SEEN_IDS) return null;
+  if (!ids.every((id) => typeof id === 'number' && Number.isSafeInteger(id) && id > 0)) return null;
+  return Array.from(new Set(ids as number[]));
 }

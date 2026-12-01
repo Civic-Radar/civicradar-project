@@ -1447,6 +1447,12 @@ Traces to: UR-405
 
 Traces to: UR-405
 
+**SRS-405.6, EG, Mark alerts as seen.** The system shall record the date and time a resident marks an in-app alert as seen, and list that alert apart from the resident's unseen alerts on the Alerts page.
+
+**Acceptance Criteria:** Given a resident has two unseen alerts about the same meeting, When the resident selects "Mark as seen" on that meeting, Then both alerts are listed under "Show 2 updates you have already seen" instead of with the unseen alerts, and stay there when the Alerts page is reloaded.
+
+Traces to: UR-405
+
 ## **UR-406 — Choose When I Receive Emails**
 
 **UR-406, EG — Choose when I receive emails.** As a resident, I want to choose whether upcoming meeting notices, meeting material updates, and available minutes or recordings reach me through individual emails or a weekly digest, so that I can stay informed without flooding my inbox.
@@ -2048,7 +2054,7 @@ Every UR is expanded into at least one SRS requirement. Counts are in parenthese
 | UR-402 | Get Notified Before a Meeting | EG | SRS-402.1 to SRS-402.7 (6) | SRS-NFR-1 |
 | UR-403 | Get Notified When Meeting Records Are Available | EG | SRS-403.1 to SRS-403.2 (2) | — |
 | UR-404 | Follow a Specific Meeting | EG | SRS-404.1 to SRS-404.10 (8) | — |
-| UR-405 | Avoid Duplicate Alerts | EG | SRS-405.1 to SRS-405.5 (5) | — |
+| UR-405 | Avoid Duplicate Alerts | EG | SRS-405.1 to SRS-405.6 (6) | — |
 | UR-406 | Choose When I Receive Emails | EG | SRS-406.1 to SRS-406.3 (3) | SRS-NFR-2 |
 | UR-407 | Pause or Stop Emails | EG | SRS-407.1 to SRS-407.6 (6) | — |
 | UR-408 | Get a Weekly Meeting Summary | EG | SRS-408.1 to SRS-408.12 (12) | SRS-NFR-3 |

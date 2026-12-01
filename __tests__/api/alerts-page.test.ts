@@ -34,8 +34,12 @@ const row: AlertRow = {
   meeting_time_zone: 'America/New_York',
 };
 
+// A fixed "now" (Mon, Nov 30, 2026, 10:00 AM ET), so which meetings count as
+// upcoming doesn't change with the day the tests run.
+const NOW = new Date('2026-11-30T15:00:00Z');
+
 function render(rows: AlertRow[]) {
-  return renderToStaticMarkup(React.createElement(AlertCards, { alerts: describeAlerts(rows) }));
+  return renderToStaticMarkup(React.createElement(AlertCards, { alerts: describeAlerts(rows), now: NOW }));
 }
 
 describe('Alerts page (SRS-404.3)', () => {
@@ -128,10 +132,70 @@ describe('Alerts page upcoming-meeting alerts (SRS-402.1)', () => {
     const html = render([
       { ...row, update_type: null, new_value: null, start_at: '2026-12-04T00:00:00Z', detected_at: '2026-11-30T15:00:00Z' },
     ]);
-    expect(html).toContain('Upcoming meeting');
+    expect(html).toContain('New meeting for you');
     expect(html).toContain('City Council');
     expect(html).toContain('12/03/2026 7:00 PM ET');
     expect(html).toContain('href="/meetings/42"');
     expect(html).not.toContain('Previous');
+  });
+});
+
+// #828: news grouped by meeting and day, changes first. SRS-405.6: Mark as seen.
+describe('Alerts page layout (#828, SRS-405.6)', () => {
+  const now = new Date('2026-11-30T15:00:00Z'); // Mon, Nov 30, 10:00 AM ET
+  const upcoming: AlertRow = { ...row, start_at: '2026-12-02T00:00:00Z' }; // Tue, Dec 1, 7:00 PM ET
+  const moved: AlertRow = {
+    ...upcoming,
+    alert_id: 8,
+    update_type: 'Start time changed',
+    previous_value: '2026-12-01T23:30:00Z',
+    new_value: '2026-12-02T00:00:00Z',
+  };
+
+  function renderPage(rows: AlertRow[], onMarkSeen?: (ids: number[]) => void) {
+    return renderToStaticMarkup(React.createElement(AlertCards, { alerts: describeAlerts(rows), now, onMarkSeen }));
+  }
+
+  it('sums up the changes to check and links each one to its meeting card', () => {
+    const html = renderPage([upcoming, moved]);
+    expect(html).toContain('1 change to check before you go');
+    expect(html).toContain('href="#meeting-42"');
+    expect(html).toContain('City Council has a new start time');
+    expect(html).toContain('id="meeting-42"');
+  });
+
+  it('shows the day, then the meeting name, then the change before the other news', () => {
+    const html = renderPage([upcoming, moved]);
+    // Each piece is looked for after the one before it (the summary above also names the meeting).
+    let at = 0;
+    for (const text of ['Tomorrow', 'Tue, Dec 1', 'City Council', 'Start time changed', 'New agenda item']) {
+      at = html.indexOf(text, at);
+      expect(at, text).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it('links to the Dashboard for the full schedule', () => {
+    expect(renderPage([upcoming])).toContain('href="/dashboard"');
+  });
+
+  it('offers Mark as seen on each meeting and for everything', () => {
+    const html = renderPage([upcoming], () => {});
+    expect(html).toContain('aria-label="Mark as seen: City Council"');
+    expect(html).toContain('Mark all as seen');
+  });
+
+  it('keeps the whole card a link to the meeting, with the button above it', () => {
+    const html = renderPage([upcoming], () => {});
+    const meetingLink = html.match(/<a [^>]*href="\/meetings\/42"[^>]*>/)?.[0] ?? '';
+    expect(meetingLink).toContain('after:absolute');
+    expect(html.match(/<button[^>]*aria-label="Mark as seen: City Council"[^>]*>/)?.[0]).toContain('relative z-10');
+  });
+
+  it('folds seen updates away and says when everything is seen', () => {
+    const html = renderPage([{ ...upcoming, read_at: '2026-11-30T14:00:00Z' }], () => {});
+    expect(html).toContain('Show 1 update you have already seen');
+    expect(html).toContain('all caught up');
+    expect(html).not.toContain('Mark all as seen');
+    expect(html).not.toContain('id="meeting-42"');
   });
 });

@@ -2,22 +2,36 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowUpRight, Clock3, MapPin } from "lucide-react";
+import { Clock3, MapPin } from "lucide-react";
 import EmptyArt from "../../components/art/EmptyArt";
 import LeafLoader from "../../components/art/LeafLoader";
-import Badge from "../../components/ui/Badge";
+import Badge, { type BadgeTone } from "../../components/ui/Badge";
+import Button from "../../components/ui/Button";
 import { cardClasses } from "../../components/ui/Card";
 import SignedOutNotice from "../../components/ui/SignedOutNotice";
-import { describeAlerts, type AlertRow, type AlertView, type MeetingRecord } from "../../../lib/alerts";
+import {
+  describeAlerts,
+  layoutAlerts,
+  sectionAlertIds,
+  type AlertKind,
+  type AlertRow,
+  type AlertSections,
+  type AlertView,
+  type MeetingCard,
+  type MeetingRecord,
+} from "../../../lib/alerts";
 
 type Status = "loading" | "signedOut" | "error" | "ready";
 
-// SRS-404.3: loads the resident's in-app alerts with their token. This is the
-// shell: it only fetches and keeps the result. lib/alerts.ts decides what each
-// alert says, and AlertCards below draws it.
+// SRS-404.3: loads the resident's in-app alerts with their token, and marks
+// them as seen (SRS-405.6). This is the shell: it only fetches and keeps the
+// result. lib/alerts.ts decides what each alert says and how the page groups
+// them, and AlertCards below draws it.
 export default function AlertsList() {
   const [status, setStatus] = useState<Status>("loading");
   const [alerts, setAlerts] = useState<AlertView[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(false);
 
   useEffect(() => {
     const token = localStorage.getItem("access_token");
@@ -47,6 +61,39 @@ export default function AlertsList() {
     }
   }
 
+  // The alerts only show as seen once the server has saved it, so the page
+  // never says something is seen that will come back as new on reload.
+  async function markSeen(alertIds: number[]) {
+    const token = localStorage.getItem("access_token");
+    if (!token) {
+      setStatus("signedOut");
+      return;
+    }
+    setSaving(true);
+    setSaveError(false);
+    try {
+      const res = await fetch("/api/alerts/seen", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ alertIds }),
+      });
+      if (res.status === 401) {
+        setStatus("signedOut");
+        return;
+      }
+      if (!res.ok) {
+        setSaveError(true);
+        return;
+      }
+      const marked = new Set(alertIds);
+      setAlerts((current) => current.map((alert) => (marked.has(alert.id) ? { ...alert, seen: true } : alert)));
+    } catch {
+      setSaveError(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   if (status === "loading") return <LeafLoader label="Loading alerts…" />;
   if (status === "signedOut") return <SignedOutNotice message="Sign in to see updates about your meetings." />;
   if (status === "error") {
@@ -57,20 +104,36 @@ export default function AlertsList() {
     );
   }
 
-  return <AlertCards alerts={alerts} />;
+  return (
+    <>
+      {saveError ? (
+        <p role="alert" className="mb-4 rounded-md bg-warning/10 px-5 py-4 text-sm leading-relaxed text-warning">
+          Could not mark those updates as seen. Please try again.
+        </p>
+      ) : null}
+      <AlertCards alerts={alerts} now={new Date()} onMarkSeen={markSeen} saving={saving} />
+    </>
+  );
 }
 
+type CardsProps = {
+  alerts: AlertView[];
+  now?: Date;
+  onMarkSeen?: (alertIds: number[]) => void;
+  saving?: boolean;
+};
+
 /**
- * The loaded alerts, newest first. Each one says what is new (agenda item,
- * document, or recording) and names it (SRS-404.3), says a relevant meeting
- * is coming up (SRS-402.1), or shows a schedule
- * change's previous and new values (SRS-402.7), and links to its meeting.
- * A meeting-record alert also shows the meeting date, the material's title,
- * type, and summary status, and links to the official file (SRS-403.2).
- * The meeting link stretches over the whole card, so the card stays one big
- * target while the file link inside it is still its own link.
+ * The Alerts page body (#828). A summary of schedule changes to check comes
+ * first, linking down to each meeting. Then news about upcoming meetings,
+ * grouped by day with the soonest first, and news from past meetings. Each
+ * meeting is one card: its name on top, then its alerts with schedule changes
+ * first. Every alert keeps its own details: what is new (SRS-404.3), that the
+ * meeting is coming up (SRS-402.1), a change's previous and new values
+ * (SRS-402.7), or a meeting record's date, type, summary, and file link
+ * (SRS-403.2). Seen alerts (SRS-405.6) fold away at the bottom.
  */
-export function AlertCards({ alerts }: { alerts: AlertView[] }) {
+export function AlertCards({ alerts, now = new Date(), onMarkSeen, saving = false }: CardsProps) {
   if (alerts.length === 0) {
     return (
       <div className="flex min-h-[260px] flex-col items-center justify-center gap-3 px-6 py-12 text-center text-fg-muted">
@@ -83,58 +146,211 @@ export function AlertCards({ alerts }: { alerts: AlertView[] }) {
     );
   }
 
-  return (
-    <ul aria-label="Meeting updates" className="flex flex-col gap-3">
-      {alerts.map((alert) => (
-        <li key={alert.id}>
-          <article
-            className={cardClasses(
-              "relative flex flex-col gap-3 transition hover:border-accent focus-within:ring-2 focus-within:ring-accent",
-            )}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex min-w-0 flex-col gap-1.5">
-                <Badge tone="info">{alert.headline}</Badge>
-                {alert.record ? (
-                  <MeetingRecordDetails record={alert.record} />
-                ) : alert.detail ? (
-                  <p className="break-words text-base font-semibold leading-relaxed text-fg">{alert.detail}</p>
-                ) : null}
-                {alert.change ? (
-                  <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm leading-relaxed">
-                    <dt className="text-fg-muted">Previous</dt>
-                    <dd className="break-all text-fg-muted">{alert.change.previous}</dd>
-                    <dt className="text-fg-muted">New</dt>
-                    <dd className="break-all font-semibold text-fg">{alert.change.current}</dd>
-                  </dl>
-                ) : null}
-              </div>
-              <ArrowUpRight aria-hidden="true" className="mt-1 h-4 w-4 shrink-0 text-fg-subtle" />
-            </div>
+  const page = layoutAlerts(alerts, now);
+  const unseenIds = sectionAlertIds(page.unseen);
+  const changeCount = page.changes.length;
 
-            <div className="flex flex-col gap-1.5 text-xs text-fg-muted">
-              <Link
-                href={alert.meetingHref}
-                className="font-semibold text-fg after:absolute after:inset-0 after:rounded-xl after:content-[''] focus:outline-none"
-              >
-                {alert.meetingTitle}
-              </Link>
-              <p className="flex items-start gap-2">
-                <MapPin aria-hidden="true" className="mt-px h-3.5 w-3.5 shrink-0" />
-                {alert.town}
-                {alert.meetingStart ? ` · ${alert.meetingStart}` : ""}
-              </p>
-              {alert.foundAt ? (
-                <p className="flex items-start gap-2">
-                  <Clock3 aria-hidden="true" className="mt-px h-3.5 w-3.5 shrink-0" />
-                  Found {alert.foundAt}
-                </p>
-              ) : null}
+  return (
+    <div className="flex flex-col gap-8">
+      {changeCount > 0 ? (
+        <nav aria-labelledby="changes-heading" className="rounded-xl border border-warning/40 bg-warning/10 px-5 py-4">
+          <h2 id="changes-heading" className="text-base font-semibold text-fg">
+            {changeCount} {changeCount === 1 ? "change" : "changes"} to check before you go
+          </h2>
+          <ul className="mt-2 flex flex-col gap-1 text-sm">
+            {page.changes.map((change) => (
+              <li key={change.alertId}>
+                <a href={`#meeting-${change.meetingId}`} className="font-medium text-warning underline-offset-2 hover:underline">
+                  {change.text}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      ) : null}
+
+      {page.unseen.count === 0 ? (
+        <p className="rounded-md bg-raised px-5 py-4 text-sm leading-relaxed text-fg-muted">
+          You&apos;re all caught up. New updates about your meetings will show up here.
+        </p>
+      ) : onMarkSeen ? (
+        <div className="-mb-4 flex justify-end">
+          <Button type="button" variant="secondary" disabled={saving} onClick={() => onMarkSeen(unseenIds)}>
+            Mark all as seen
+          </Button>
+        </div>
+      ) : null}
+
+      <Sections sections={page.unseen} anchors onMarkSeen={onMarkSeen} saving={saving} />
+
+      {page.seen.count > 0 ? (
+        <details className="group rounded-xl border border-line px-5 py-4">
+          <summary className="cursor-pointer text-sm font-semibold text-fg-muted">
+            Show {page.seen.count} {page.seen.count === 1 ? "update" : "updates"} you have already seen
+          </summary>
+          <div className="mt-5 flex flex-col gap-8">
+            <Sections sections={page.seen} anchors={false} saving={saving} />
+          </div>
+        </details>
+      ) : null}
+    </div>
+  );
+}
+
+// The upcoming and past sections for one set of alerts (unseen or seen).
+function Sections({
+  sections,
+  anchors,
+  onMarkSeen,
+  saving,
+}: {
+  sections: AlertSections;
+  anchors: boolean;
+  onMarkSeen?: (alertIds: number[]) => void;
+  saving: boolean;
+}) {
+  return (
+    <>
+      {sections.upcoming.length > 0 ? (
+        <section aria-label="News about your upcoming meetings" className="flex flex-col gap-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <h2 className="text-lg font-semibold text-fg">News about your upcoming meetings</h2>
+            <Link href="/dashboard" className="text-sm font-semibold text-accent hover:underline">
+              Full schedule on the Dashboard
+            </Link>
+          </div>
+          {sections.upcoming.map((day) => (
+            <div key={day.key} className="flex flex-col gap-3">
+              <h3 className="text-sm font-semibold text-fg">
+                {day.label}
+                {day.date ? <span className="ml-2 font-normal text-fg-muted">{day.date}</span> : null}
+              </h3>
+              <ul className="flex flex-col gap-3">
+                {day.meetings.map((card) => (
+                  <li key={card.meetingId}>
+                    <MeetingCardView card={card} anchor={anchors} onMarkSeen={onMarkSeen} saving={saving} />
+                  </li>
+                ))}
+              </ul>
             </div>
-          </article>
-        </li>
-      ))}
-    </ul>
+          ))}
+        </section>
+      ) : null}
+
+      {sections.past.length > 0 ? (
+        <section aria-label="New from past meetings" className="flex flex-col gap-3">
+          <h2 className="text-lg font-semibold text-fg">New from past meetings</h2>
+          <ul className="flex flex-col gap-3">
+            {sections.past.map((card) => (
+              <li key={card.meetingId}>
+                <MeetingCardView card={card} anchor={anchors} onMarkSeen={onMarkSeen} saving={saving} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </>
+  );
+}
+
+// One meeting: its name as the largest text, then each alert about it. The
+// name links to the meeting's details page, and that link stretches over the
+// whole card so the card stays one big target. The Mark as seen button and the
+// file links sit above it (relative z-10), so they still work on their own.
+function MeetingCardView({
+  card,
+  anchor,
+  onMarkSeen,
+  saving,
+}: {
+  card: MeetingCard;
+  anchor: boolean;
+  onMarkSeen?: (alertIds: number[]) => void;
+  saving: boolean;
+}) {
+  return (
+    <article
+      id={anchor ? `meeting-${card.meetingId}` : undefined}
+      className={cardClasses(
+        "relative flex scroll-mt-6 flex-col gap-4 transition hover:border-accent focus-within:ring-2 focus-within:ring-accent",
+      )}
+    >
+      <header className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h3 className="break-words text-lg font-semibold leading-snug text-fg">
+            <Link
+              href={card.meetingHref}
+              className="after:absolute after:inset-0 after:rounded-xl after:content-[''] hover:text-accent focus:outline-none"
+            >
+              {card.meetingTitle}
+            </Link>
+          </h3>
+          <p className="flex items-start gap-2 text-xs text-fg-muted">
+            <MapPin aria-hidden="true" className="mt-px h-3.5 w-3.5 shrink-0" />
+            {card.town}
+            {card.meetingStart ? ` · ${card.meetingStart}` : ""}
+          </p>
+        </div>
+        {onMarkSeen ? (
+          <Button
+            type="button"
+            variant="secondary"
+            className="relative z-10 shrink-0"
+            disabled={saving}
+            aria-label={`Mark as seen: ${card.meetingTitle}`}
+            onClick={() => onMarkSeen(card.alerts.map((alert) => alert.id))}
+          >
+            Mark as seen
+          </Button>
+        ) : null}
+      </header>
+
+      <ul aria-label={`Updates about ${card.meetingTitle}`} className="flex flex-col divide-y divide-line">
+        {card.alerts.map((alert) => (
+          <li key={alert.id} className="flex flex-col gap-1.5 py-3 first:pt-0 last:pb-0">
+            <AlertDetails alert={alert} />
+          </li>
+        ))}
+      </ul>
+    </article>
+  );
+}
+
+// Schedule changes stand out in warning colour; the rest are calmer.
+const KIND_TONES: Record<AlertKind, BadgeTone> = {
+  change: "warning",
+  upcoming: "success",
+  record: "info",
+  material: "neutral",
+};
+
+// What one alert says: what happened, its details, and when it was found.
+function AlertDetails({ alert }: { alert: AlertView }) {
+  return (
+    <>
+      <Badge tone={KIND_TONES[alert.kind]} className={alert.kind === "change" ? "font-semibold" : undefined}>
+        {alert.headline}
+      </Badge>
+      {alert.record ? (
+        <MeetingRecordDetails record={alert.record} />
+      ) : alert.detail ? (
+        <p className="break-words text-base font-semibold leading-relaxed text-fg">{alert.detail}</p>
+      ) : null}
+      {alert.change ? (
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm leading-relaxed">
+          <dt className="text-fg-muted">Previous</dt>
+          <dd className="break-all text-fg-muted">{alert.change.previous}</dd>
+          <dt className="text-fg-muted">New</dt>
+          <dd className="break-all font-semibold text-fg">{alert.change.current}</dd>
+        </dl>
+      ) : null}
+      {alert.foundAt ? (
+        <p className="flex items-start gap-2 text-xs text-fg-muted">
+          <Clock3 aria-hidden="true" className="mt-px h-3.5 w-3.5 shrink-0" />
+          Found {alert.foundAt}
+        </p>
+      ) : null}
+    </>
   );
 }
 
