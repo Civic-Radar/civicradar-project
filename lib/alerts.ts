@@ -44,14 +44,19 @@ export type MeetingRecord = {
 
 // SRS-402.2: the details of an upcoming meeting, besides the title, town,
 // start time with time zone, and details link the card's header already
-// shows. A detail the source didn't provide is null and left out (SRS-402.6
-// will name it instead).
+// shows. A detail the source didn't provide is null; upcomingMeetingRows names
+// it (SRS-402.6).
 export type UpcomingMeeting = {
   governingBody: string | null;
   location: string | null;
   onlineLink: string | null; // only an http(s) link; null once the meeting is canceled
   sourceUrl: string | null; // only an http(s) link
+  canceled: boolean; // canceled since the alert was created
 };
+
+// One labeled line of an upcoming-meeting alert. A link has an href and its
+// own wording; a missing detail has neither and says "Not provided by the source".
+export type DetailRow = { label: string; text: string; href: string | null };
 
 // What kind of news an alert is, which decides where and how the page shows it.
 export type AlertKind = 'change' | 'upcoming' | 'record' | 'material';
@@ -92,7 +97,7 @@ const HEADLINES: Record<string, string> = {
   'Recording published': 'New recording',
 };
 
-const NOT_PROVIDED = 'Not provided by the source';
+export const NOT_PROVIDED = 'Not provided by the source';
 
 /**
  * SRS-403.1: minutes or a recording found once the meeting's start time has
@@ -181,7 +186,27 @@ export function describeUpcomingMeeting(row: AlertRow): UpcomingMeeting | null {
     location: text(row.location),
     onlineLink: row.is_canceled ? null : httpLink(row.online_link),
     sourceUrl: httpLink(row.source_url),
+    canceled: Boolean(row.is_canceled),
   };
+}
+
+/**
+ * SRS-402.6: the lines an upcoming-meeting alert shows, always in the same
+ * order, with "Not provided by the source" for each detail the source didn't
+ * give (a link that isn't http or https counts as not given). A canceled
+ * meeting leaves out its online link line: the source did give one, but it
+ * isn't offered for a meeting that won't happen.
+ */
+export function upcomingMeetingRows(meeting: UpcomingMeeting): DetailRow[] {
+  const rows: DetailRow[] = [
+    { label: 'Governing body', text: meeting.governingBody ?? NOT_PROVIDED, href: null },
+    { label: 'Location', text: meeting.location ?? NOT_PROVIDED, href: null },
+  ];
+  if (!meeting.canceled) {
+    rows.push({ label: 'Online participation', text: meeting.onlineLink ? 'Join online' : NOT_PROVIDED, href: meeting.onlineLink });
+  }
+  rows.push({ label: 'Official source', text: meeting.sourceUrl ? 'Open on CivicClerk' : NOT_PROVIDED, href: meeting.sourceUrl });
+  return rows;
 }
 
 /**
@@ -239,7 +264,7 @@ export function describeAlert(row: AlertRow): AlertView {
     record,
     upcoming: describeUpcomingMeeting(row),
     meetingId: row.meeting_id,
-    meetingTitle: row.meeting_title?.trim() ? row.meeting_title.trim() : 'Untitled meeting',
+    meetingTitle: row.meeting_title?.trim() ? row.meeting_title.trim() : NOT_PROVIDED, // SRS-402.6
     meetingHref: `/meetings/${row.meeting_id}`,
     town: row.town,
     meetingStart: row.start_at ? formatDashboardStart(row.start_at, row.meeting_time_zone) : null,
@@ -395,9 +420,22 @@ function toSections(views: AlertView[], now: Date): AlertSections {
   return { upcoming: days, past, count: views.length };
 }
 
+/**
+ * A name for a meeting card in button and list labels. A meeting with no title
+ * shows "Not provided by the source" on the page (SRS-402.6), which makes a
+ * poor label and is the same for every untitled meeting, so it is named by its
+ * town and start time instead: "Salem meeting on 12/03/2026 7:00 PM ET".
+ */
+export function meetingLabel(card: Pick<MeetingCard, 'meetingTitle' | 'town' | 'meetingStart'>): string {
+  if (card.meetingTitle !== NOT_PROVIDED) return card.meetingTitle;
+  return card.meetingStart ? `${card.town} meeting on ${card.meetingStart}` : `${card.town} meeting`;
+}
+
 /** One summary line for a schedule change, e.g. "Licensing Board is canceled". */
 export function changeSummaryText(view: AlertView): string {
-  const title = view.meetingTitle;
+  // A meeting with no title shows "Not provided by the source" as its title
+  // (SRS-402.6), which doesn't read as the start of a sentence.
+  const title = view.meetingTitle === NOT_PROVIDED ? 'A meeting' : view.meetingTitle;
   switch (view.headline) {
     case 'Start time changed':
       return `${title} has a new start time`;
