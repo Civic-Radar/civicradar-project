@@ -85,6 +85,18 @@ BEGIN
     RAISE EXCEPTION 'CHECK FAILED: Missing details come back NULL (got %, %, %)', r.location, r.online_link, r.source_url;
   END IF;
 
-  RAISE EXCEPTION 'ALL CHECKS PASSED (5 checks). This error rolls back the test data.';
+  -- 6. The alert says whether the meeting is canceled now: not yet, then yes
+  --    once the source cancels it, so the page can stop offering the online link.
+  SELECT * INTO r FROM list_user_alerts(dana) WHERE meeting_id = m;
+  IF r.is_canceled IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'CHECK FAILED: A meeting that is on says it is not canceled (got %)', r.is_canceled;
+  END IF;
+  UPDATE meetings SET is_canceled = true WHERE meeting_id = m;
+  SELECT * INTO r FROM list_user_alerts(dana) WHERE meeting_id = m;
+  IF r.is_canceled IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'CHECK FAILED: A meeting canceled after its alert says it is canceled (got %)', r.is_canceled;
+  END IF;
+
+  RAISE EXCEPTION 'ALL CHECKS PASSED (6 checks). This error rolls back the test data.';
 END;
 $$;

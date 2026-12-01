@@ -281,33 +281,37 @@ describe('upcoming-meeting alert contents (SRS-402.2)', () => {
     source_url: 'https://salemma.portal.civicclerk.com/event/1201/overview',
   };
 
-  it('has the governing body, start time with time zone, location, online link, and source link', () => {
+  it('has the governing body, location, online link, and source link', () => {
     expect(describeUpcomingMeeting(upcoming)).toEqual({
       governingBody: 'City Council',
-      start: 'Thu, 12/03/2026 7:00 PM ET',
       location: 'City Hall, 93 Washington St, Salem',
       onlineLink: 'https://us02web.zoom.us/j/81234567890',
       sourceUrl: 'https://salemma.portal.civicclerk.com/event/1201/overview',
     });
   });
 
-  it('keeps the title, town, and meeting details link beside them', () => {
+  it('keeps the title, town, start time with time zone, and meeting details link beside them', () => {
     const view = describeAlert(upcoming);
     expect(view.meetingTitle).toBe('City Council Regular Meeting');
     expect(view.town).toBe('Salem');
+    expect(view.meetingStart).toBe('12/03/2026 7:00 PM ET');
     expect(view.meetingHref).toBe('/meetings/42');
     expect(view.upcoming).not.toBeNull();
   });
 
-  it('takes the weekday from the town time zone, not from UTC', () => {
-    // 2:00 AM UTC on Friday is still Thursday evening in Salem.
-    expect(describeUpcomingMeeting({ ...upcoming, start_at: '2026-12-04T02:00:00Z' })?.start).toBe('Thu, 12/03/2026 9:00 PM ET');
+  it('drops the online link once the meeting is canceled, and keeps the rest', () => {
+    expect(describeUpcomingMeeting({ ...upcoming, is_canceled: true })).toEqual({
+      governingBody: 'City Council',
+      location: 'City Hall, 93 Washington St, Salem',
+      onlineLink: null,
+      sourceUrl: 'https://salemma.portal.civicclerk.com/event/1201/overview',
+    });
   });
 
   it('leaves out details the source did not provide', () => {
     expect(
-      describeUpcomingMeeting({ ...upcoming, governing_body: '  ', location: null, online_link: undefined, source_url: null, start_at: null }),
-    ).toEqual({ governingBody: null, start: null, location: null, onlineLink: null, sourceUrl: null });
+      describeUpcomingMeeting({ ...upcoming, governing_body: '  ', location: null, online_link: undefined, source_url: null }),
+    ).toEqual({ governingBody: null, location: null, onlineLink: null, sourceUrl: null });
   });
 
   it('only links to http and https addresses', () => {

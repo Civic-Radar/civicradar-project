@@ -358,13 +358,12 @@ function AlertDetails({ alert }: { alert: AlertView }) {
 }
 
 // SRS-402.2: what a resident needs to plan for a new upcoming meeting. The
-// title, town, and meeting details link are in the card's header. Details the
-// source didn't provide are left out. Both links sit above the stretched
+// title, town, start time with time zone, and meeting details link are in the
+// card's header. Details the source didn't provide are left out. Both links sit above the stretched
 // meeting link and open in a new tab.
 function UpcomingMeetingDetails({ meeting }: { meeting: UpcomingMeeting }) {
   const rows: [string, string][] = [];
   if (meeting.governingBody) rows.push(["Governing body", meeting.governingBody]);
-  if (meeting.start) rows.push(["Starts", meeting.start]);
   if (meeting.location) rows.push(["Location", meeting.location]);
   return (
     <>

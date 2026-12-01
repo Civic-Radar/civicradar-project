@@ -27,6 +27,7 @@ export type AlertRow = {
   location?: string | null;
   online_link?: string | null;
   source_url?: string | null; // the meeting on CivicClerk
+  is_canceled?: boolean | null; // whether the meeting is canceled now
 };
 
 // SRS-402.7: the two sides of a schedule change, ready to show.
@@ -41,13 +42,14 @@ export type MeetingRecord = {
   materialUrl: string | null; // the official PDF on CivicClerk, or the recording
 };
 
-// SRS-402.2: the details of an upcoming meeting. A detail the source didn't
-// provide is null and left out (SRS-402.6 will name it instead).
+// SRS-402.2: the details of an upcoming meeting, besides the title, town,
+// start time with time zone, and details link the card's header already
+// shows. A detail the source didn't provide is null and left out (SRS-402.6
+// will name it instead).
 export type UpcomingMeeting = {
   governingBody: string | null;
-  start: string | null; // "Thu, 12/03/2026 7:00 PM ET", in the town's time zone
   location: string | null;
-  onlineLink: string | null; // only an http(s) link
+  onlineLink: string | null; // only an http(s) link; null once the meeting is canceled
   sourceUrl: string | null; // only an http(s) link
 };
 
@@ -167,18 +169,17 @@ const httpLink = (value: string | null | undefined) => {
 
 /**
  * SRS-402.2: the meeting details an upcoming-meeting alert shows, or null for
- * any other alert. The title, town, and meeting details link are on every
- * alert already. The start time is the weekday, date, and time in the town's
- * time zone, with the zone named.
+ * any other alert. The title, town, start time with time zone, and meeting
+ * details link are in the card's header for every alert. A meeting canceled
+ * since the alert was created keeps its details but loses the online link, so
+ * the page doesn't offer to join it; its cancellation alert says what changed.
  */
 export function describeUpcomingMeeting(row: AlertRow): UpcomingMeeting | null {
   if (row.update_type !== null) return null;
-  const start = row.start_at ? formatDashboardStart(row.start_at, row.meeting_time_zone) : null;
   return {
     governingBody: text(row.governing_body),
-    start: start ? `${weekday(row.start_at!, row.meeting_time_zone)}, ${start}` : null,
     location: text(row.location),
-    onlineLink: httpLink(row.online_link),
+    onlineLink: row.is_canceled ? null : httpLink(row.online_link),
     sourceUrl: httpLink(row.source_url),
   };
 }

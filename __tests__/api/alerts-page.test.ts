@@ -220,9 +220,8 @@ describe('Alerts page upcoming-meeting alert contents (SRS-402.2)', () => {
   it('shows the title, town, governing body, start time with time zone, location, online link, source link, and details link', () => {
     const html = render([full]);
     expect(html).toContain('City Council Regular Meeting'); // title
-    expect(html).toContain('Salem'); // town
+    expect(html).toContain('Salem · 12/03/2026 7:00 PM ET'); // town, and the start time with time zone
     expect(html).toMatch(/Governing body<\/dt><dd[^>]*>City Council</);
-    expect(html).toMatch(/Starts<\/dt><dd[^>]*>Thu, 12\/03\/2026 7:00 PM ET</);
     expect(html).toMatch(/Location<\/dt><dd[^>]*>City Hall, 93 Washington St, Salem</);
     expect(html).toMatch(/<a [^>]*href="https:\/\/us02web\.zoom\.us\/j\/81234567890"[^>]*>Join online<\/a>/);
     expect(html).toMatch(/<a [^>]*href="https:\/\/salemma\.portal\.civicclerk\.com\/event\/1201\/overview"[^>]*>Open on CivicClerk<\/a>/);
@@ -239,9 +238,19 @@ describe('Alerts page upcoming-meeting alert contents (SRS-402.2)', () => {
     expect(html).not.toMatch(/<a [^>]*>(?:(?!<\/a>).)*<a /s);
   });
 
+  it('shows the start time once, in the card header', () => {
+    expect(render([full]).match(/7:00 PM ET/g)).toHaveLength(1);
+  });
+
+  it('does not offer to join a meeting that has since been canceled', () => {
+    const html = render([{ ...full, is_canceled: true }]);
+    expect(html).not.toContain('Join online');
+    expect(html).toContain('Open on CivicClerk');
+  });
+
   it('leaves out details the source did not provide', () => {
     const html = render([{ ...full, governing_body: null, location: null, online_link: null, source_url: null }]);
-    expect(html).toContain('Starts');
+    expect(html).toContain('New meeting for you');
     for (const gone of ['Governing body', 'Location', 'Join online', 'Open on CivicClerk']) expect(html).not.toContain(gone);
   });
 });

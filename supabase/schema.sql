@@ -1454,7 +1454,8 @@ grant execute on function public.add_upcoming_alerts (BIGINT[]) to service_role;
 --          Each alert also carries the meeting's governing body (the catalog
 --          name, or the name the source sent when no catalog body matched),
 --          location, online link, and official source link, which an
---          upcoming-meeting alert shows (SRS-402.2).
+--          upcoming-meeting alert shows (SRS-402.2), and whether the meeting
+--          is canceled now, so the page doesn't offer to join a canceled one.
 -- Supabase: not in database/schema.sql; called by GET /api/alerts. Only the
 --           service role may run it.
 create function public.list_user_alerts (p_user_id UUID) RETURNS table (
@@ -1477,7 +1478,8 @@ create function public.list_user_alerts (p_user_id UUID) RETURNS table (
   governing_body VARCHAR,
   location VARCHAR(500),
   online_link VARCHAR(2048),
-  source_url VARCHAR(2048)
+  source_url VARCHAR(2048),
+  is_canceled BOOLEAN
 ) LANGUAGE sql STABLE SECURITY INVOKER
 set
   search_path = pg_catalog,
@@ -1487,7 +1489,8 @@ set
          CASE WHEN mu.recording_id IS NOT NULL THEN 'Recording' ELSE d.document_type END,
          d.summary_status, t.source_account_id, d.source_file_id,
          COALESCE(mu.detected_at, ua.created_at), m.meeting_id, m.title, m.start_at, t.name, t.meeting_time_zone,
-         ua.read_at, COALESCE(gb.name, m.source_body_name), m.location, m.online_link, m.source_url
+         ua.read_at, COALESCE(gb.name, m.source_body_name), m.location, m.online_link, m.source_url,
+         m.is_canceled
   FROM user_alerts ua
   LEFT JOIN meeting_updates mu ON mu.update_id = ua.update_id AND mu.meeting_id = ua.meeting_id
   LEFT JOIN documents d ON d.document_id = mu.document_id
