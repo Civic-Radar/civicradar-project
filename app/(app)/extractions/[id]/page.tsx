@@ -285,8 +285,9 @@ export default function ExtractionPage({ params }: { params: { id: string } }) {
 
         {extraction?.status === 'Failed' ? (
           <div role="alert" className={alertClasses('error')}>
-            <p>Extraction was not completed.</p>
-            {/* SRS-307.2: the cause, when it is a known one */}
+            {/* The heading, then the reason under it, so the two lines read as one message. */}
+            <p className="font-semibold">Extraction was not completed.</p>
+            {/* SRS-307.2: the known cause; SRS-307.3: otherwise "Something went wrong. Please try again." */}
             {extraction.failure_message ? (
               <p data-testid="failure-cause" className="mt-1">{extraction.failure_message}</p>
             ) : null}
