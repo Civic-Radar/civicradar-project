@@ -11,11 +11,13 @@
 // SRS-301.8: only documents from followed towns whose meeting has taken place
 // are listed; with no followed town, the page points to Preferences.
 // Each request links to its own page, which shows its status (SRS-306.1).
+// SRS-306.2: a Queued or Processing request shows a spinning progress indicator.
 //
 // Documents are grouped by meeting, newest meeting first, with a search box.
 // Only the most recent meetings are shown until the user asks for more.
 
 import { BookOpen, ClipboardList, File, FileText, Files, Search } from 'lucide-react';
+import ExtractionStatusBadge from '../../components/ExtractionStatusBadge';
 import Link from 'next/link';
 import ContactsTabs from '../../components/ContactsTabs';
 import { useEffect, useState } from 'react';
@@ -23,7 +25,7 @@ import { alertClasses } from '../../components/ui/Alert';
 import { badgeClasses } from '../../components/ui/Badge';
 import { buttonClasses } from '../../components/ui/Button';
 import { cardClasses } from '../../components/ui/Card';
-import { DAILY_LIMIT_MESSAGE, STATUS_STYLES, documentTypeLabel, formatDateTime, formatFileSize, formatMeetingDate, readableDocumentName, versionLabels, withoutDates } from '../../../lib/extractions';
+import { DAILY_LIMIT_MESSAGE, documentTypeLabel, formatDateTime, formatFileSize, formatMeetingDate, readableDocumentName, versionLabels, withoutDates } from '../../../lib/extractions';
 import type { ExtractableDocument, Extraction } from '../../../lib/extractions';
 import { loadExtractionPage } from '../../../lib/extractionPageData';
 
@@ -458,7 +460,8 @@ export default function ExtractPage() {
                         Request #{e.extraction_id} · Requested {formatDateTime(e.requested_at)}
                       </p>
                     </div>
-                    <span className={`inline-flex w-fit items-center whitespace-nowrap rounded-md border px-2 py-1 text-xs font-medium leading-tight ${STATUS_STYLES[e.status] ?? ''}`}>{e.status}</span>
+                    {/* SRS-306.2: a progress indicator while the request is still running */}
+                    <ExtractionStatusBadge status={e.status} />
                   </Link>
                 </li>
               ))}
