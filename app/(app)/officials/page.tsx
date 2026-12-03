@@ -25,6 +25,26 @@ import SignedOutNotice from '../../components/ui/SignedOutNotice';
 import { NOT_FOUND_LABEL, OFFICIAL_FIELDS } from '../../../lib/extractions';
 import { buttonClasses } from '../../components/ui/Button';
 import { groupByTown, searchContacts, type MyOfficial, type OfficialSource } from '../../../lib/officialsList';
+import { matchRanges, searchTerms } from '../../../lib/search';
+
+// SRS-309.1: the searched words in a name, title, or role, marked the same way
+// as on the Search page (SRS-507.1).
+function Highlighted({ text, terms }: { text: string; terms: string[] }) {
+  const ranges = matchRanges(text, terms);
+  if (ranges.length === 0) return <>{text}</>;
+  const pieces: React.ReactNode[] = [];
+  let at = 0;
+  ranges.forEach(([start, end], index) => {
+    if (start > at) pieces.push(text.slice(at, start));
+    pieces.push(<mark key={index} className="rounded-sm bg-lime px-0.5 text-fg">{text.slice(start, end)}</mark>);
+    at = end;
+  });
+  if (at < text.length) pieces.push(text.slice(at));
+  return <>{pieces}</>;
+}
+
+// The fields the contact search looks in.
+const SEARCHED_FIELDS = new Set(['full_name', 'title', 'role']);
 
 // "Found in" opens a small menu of the documents the official was found in, to
 // the left of the button (below it on small screens). Picking one opens its card.
@@ -93,6 +113,7 @@ export default function OfficialsPage() {
   const [submittedSearch, setSubmittedSearch] = useState('');
   const shown = searchContacts(officials, submittedSearch);
   const searching = submittedSearch.trim() !== '';
+  const terms = searchTerms(submittedSearch) ?? [];
 
   function submitSearch(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -208,7 +229,13 @@ export default function OfficialsPage() {
                                 <div key={key} className={key === 'role' ? 'sm:col-span-2' : undefined}>
                                   <dt className="text-xs font-semibold uppercase tracking-[0.1em] text-fg-muted">{label}</dt>
                                   <dd className={`mt-1 break-words leading-relaxed ${!value ? 'text-fg-subtle italic' : key === 'full_name' ? 'text-base font-medium' : ''}`}>
-                                    {href ? <a href={href} className="text-accent hover:underline">{value}</a> : value ?? NOT_FOUND_LABEL}
+                                    {href ? (
+                                      <a href={href} className="text-accent hover:underline">{value}</a>
+                                    ) : value && SEARCHED_FIELDS.has(key) ? (
+                                      <Highlighted text={value} terms={terms} />
+                                    ) : (
+                                      value ?? NOT_FOUND_LABEL
+                                    )}
                                   </dd>
                                 </div>
                               );
