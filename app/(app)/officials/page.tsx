@@ -18,6 +18,9 @@
 //
 // SRS-309.5, AO, Clear contact search: clearing the search field lists all of
 // the user's officials again.
+//
+// SRS-309.3, AO, Search result source: while a search is shown, each result
+// lists the title of every document the official was found in.
 
 import Link from 'next/link';
 import { BookUser, ChevronRight, FileText, Search } from 'lucide-react';
@@ -261,6 +264,23 @@ export default function OfficialsPage() {
                               );
                             })}
                           </dl>
+
+                          {/* SRS-309.3: a search result shows the title of each document it was found in. */}
+                          {searching ? (
+                            <div data-testid="result-source" className="mt-4 border-t border-line pt-3 text-sm">
+                              <p className="text-xs font-semibold uppercase tracking-[0.1em] text-fg-muted">
+                                Source {official.sources.length === 1 ? 'document' : 'documents'}
+                              </p>
+                              <ul className="mt-2 space-y-1.5" aria-label={`Source documents for ${official.full_name}`}>
+                                {official.sources.map((source) => (
+                                  <li key={source.extraction_id} className="flex items-start gap-2 leading-snug">
+                                    <FileText aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-fg-subtle" />
+                                    <span className="min-w-0 break-words">{source.title}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          ) : null}
 
                           {/* The documents this official was found in; each opens its card in a side panel. */}
                           <div className="mt-4 border-t border-line pt-3 text-sm">
