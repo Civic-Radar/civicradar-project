@@ -22,6 +22,10 @@
 //
 // SRS-305.4, AO, Permanent deletion: confirming deletes the extraction for good;
 // it leaves the list and its page can no longer be opened.
+//
+// SRS-305.5, AO, Deletion success message: once the server confirms the
+// deletion, the page shows "Extraction deleted." It is not shown when the
+// deletion fails, and it clears when the user starts another deletion.
 
 import Link from 'next/link';
 import { FolderOpen, Search } from 'lucide-react';
@@ -31,7 +35,7 @@ import { alertClasses } from '../../components/ui/Alert';
 import { buttonClasses } from '../../components/ui/Button';
 import { cardClasses } from '../../components/ui/Card';
 import SignedOutNotice from '../../components/ui/SignedOutNotice';
-import { deletionConfirmationMessage, extractionDate, isDeletionCancelKey, filterSavedExtractions, formatDateTime, officialsFoundLabel } from '../../../lib/extractions';
+import { DELETION_SUCCESS_MESSAGE, deletionConfirmationMessage, extractionDate, isDeletionCancelKey, filterSavedExtractions, formatDateTime, officialsFoundLabel } from '../../../lib/extractions';
 import type { SavedExtraction } from '../../../lib/extractions';
 
 export default function SavedExtractionsPage() {
@@ -45,6 +49,15 @@ export default function SavedExtractionsPage() {
   // SRS-305.2: the saved extraction whose Delete control was selected.
   const [confirmingId, setConfirmingId] = useState<number | null>(null);
   const [deleting, setDeleting] = useState(false);
+  // SRS-305.5: "Extraction deleted." after a deletion succeeds.
+  const [deletedMessage, setDeletedMessage] = useState('');
+
+  // SRS-305.2: open the confirmation for one extraction. A message from an
+  // earlier deletion no longer applies.
+  function confirmDeletion(extractionId: number) {
+    setDeletedMessage('');
+    setConfirmingId(extractionId);
+  }
 
   // SRS-305.3: cancelling only closes the confirmation. The extraction stays in
   // the list and nothing is sent to the server.
@@ -57,6 +70,7 @@ export default function SavedExtractionsPage() {
     if (!token) return;
     setDeleting(true);
     setError('');
+    setDeletedMessage('');
     const res = await fetch(`/api/extractions/${extractionId}`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${token}` },
@@ -70,6 +84,7 @@ export default function SavedExtractionsPage() {
     }
     setConfirmingId(null);
     setExtractions((list) => list.filter((e) => e.extraction_id !== extractionId));
+    setDeletedMessage(DELETION_SUCCESS_MESSAGE);
   }
 
   useEffect(() => {
@@ -121,6 +136,10 @@ export default function SavedExtractionsPage() {
         <ContactsTabs />
 
         {error ? <p role="alert" className={alertClasses('error')}>{error}</p> : null}
+        {/* SRS-305.5: the deletion succeeded */}
+        {deletedMessage ? (
+          <p role="status" data-testid="deletion-success" className={alertClasses('success')}>{deletedMessage}</p>
+        ) : null}
 
         <section className={cardClasses('sm:p-7')}>
           {extractions.length === 0 ? (
@@ -170,7 +189,7 @@ export default function SavedExtractionsPage() {
                       {/* SRS-305.2: a Delete control on each saved extraction */}
                       <button
                         type="button"
-                        onClick={() => setConfirmingId(e.extraction_id)}
+                        onClick={() => confirmDeletion(e.extraction_id)}
                         aria-label={`Delete the extraction of ${e.source_document_title}`}
                         className={buttonClasses({ variant: 'secondary', className: 'hover:border-danger-line hover:text-danger' })}
                       >
