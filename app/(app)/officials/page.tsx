@@ -8,9 +8,13 @@
 // Each official appears once, with name, title, role, email, and phone, each next
 // to its field name. A detail no extraction found shows "Not found" (as in
 // SRS-308.1). Each entry links to every document it was found in.
+//
+// SRS-309.1, AO, Contact search: a search box lists only the officials whose
+// name, title, or role contains the search text, ignoring letter case. The list
+// changes when the search is submitted (the Search button or Enter).
 
 import Link from 'next/link';
-import { BookUser, ChevronRight, FileText } from 'lucide-react';
+import { BookUser, ChevronRight, FileText, Search } from 'lucide-react';
 import ContactsTabs from '../../components/ContactsTabs';
 import LeafLoader from '../../components/art/LeafLoader';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -19,7 +23,28 @@ import { alertClasses } from '../../components/ui/Alert';
 import { cardClasses } from '../../components/ui/Card';
 import SignedOutNotice from '../../components/ui/SignedOutNotice';
 import { NOT_FOUND_LABEL, OFFICIAL_FIELDS } from '../../../lib/extractions';
-import { groupByTown, type MyOfficial, type OfficialSource } from '../../../lib/officialsList';
+import { buttonClasses } from '../../components/ui/Button';
+import { groupByTown, searchContacts, type MyOfficial, type OfficialSource } from '../../../lib/officialsList';
+import { matchRanges, searchTerms } from '../../../lib/search';
+
+// SRS-309.1: the searched words in a name, title, or role, marked the same way
+// as on the Search page (SRS-507.1).
+function Highlighted({ text, terms }: { text: string; terms: string[] }) {
+  const ranges = matchRanges(text, terms);
+  if (ranges.length === 0) return <>{text}</>;
+  const pieces: React.ReactNode[] = [];
+  let at = 0;
+  ranges.forEach(([start, end], index) => {
+    if (start > at) pieces.push(text.slice(at, start));
+    pieces.push(<mark key={index} className="rounded-sm bg-lime px-0.5 text-fg">{text.slice(start, end)}</mark>);
+    at = end;
+  });
+  if (at < text.length) pieces.push(text.slice(at));
+  return <>{pieces}</>;
+}
+
+// The fields the contact search looks in.
+const SEARCHED_FIELDS = new Set(['full_name', 'title', 'role']);
 
 // "Found in" opens a small menu of the documents the official was found in, to
 // the left of the button (below it on small screens). Picking one opens its card.
@@ -83,6 +108,17 @@ export default function OfficialsPage() {
   // The "Found in" document shown in the side panel, if one is open.
   const [openSource, setOpenSource] = useState<{ source: OfficialSource; townName?: string } | null>(null);
   const closePanel = useCallback(() => setOpenSource(null), []);
+  // SRS-309.1: the text in the search box, and the search last submitted.
+  const [searchText, setSearchText] = useState('');
+  const [submittedSearch, setSubmittedSearch] = useState('');
+  const shown = searchContacts(officials, submittedSearch);
+  const searching = submittedSearch.trim() !== '';
+  const terms = searchTerms(submittedSearch) ?? [];
+
+  function submitSearch(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmittedSearch(searchText);
+  }
 
   useEffect(() => {
     const stored = localStorage.getItem('access_token');
@@ -149,13 +185,35 @@ export default function OfficialsPage() {
 
           {officials.length > 0 ? (
             <>
-              <h2 className="text-lg font-semibold">
-                {officials.length} {officials.length === 1 ? 'official' : 'officials'}
+              {/* SRS-309.1: search by name, title, or role */}
+              <form role="search" onSubmit={submitSearch} className="mb-6 flex flex-wrap gap-3">
+                <label htmlFor="contact-search" className="sr-only">Search contacts by name, title, or role</label>
+                <div className="flex min-w-0 flex-1 items-center gap-2 rounded-md border border-line bg-card pl-4 transition focus-within:border-accent focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent">
+                  <Search aria-hidden="true" className="h-4 w-4 shrink-0 text-fg-muted" />
+                  <input
+                    id="contact-search"
+                    data-testid="contact-search"
+                    type="search"
+                    value={searchText}
+                    onChange={(event) => setSearchText(event.target.value)}
+                    placeholder="Search by name, title, or role"
+                    className="min-h-12 w-full min-w-0 border-0 bg-transparent py-3 pr-3 text-sm text-fg outline-none placeholder:text-fg-subtle"
+                  />
+                </div>
+                <button type="submit" data-testid="contact-search-submit" className={buttonClasses({ variant: 'primary' })}>
+                  Search
+                </button>
+              </form>
+
+              <h2 className="text-lg font-semibold" aria-live="polite">
+                {searching
+                  ? `${shown.length} of ${officials.length} ${officials.length === 1 ? 'official' : 'officials'}`
+                  : `${officials.length} ${officials.length === 1 ? 'official' : 'officials'}`}
               </h2>
 
               {/* Task 311.1-8: one section per city */}
               <div className="mt-4 space-y-8">
-                {groupByTown(officials).map((group) => (
+                {groupByTown(shown).map((group) => (
                   <section key={group.town_id ?? 'none'} aria-label={group.town_name}>
                     <h3 className="text-xs font-semibold uppercase tracking-[0.17em] text-accent">
                       {group.town_name} <span className="text-fg-muted">· {group.officials.length}</span>
@@ -171,7 +229,13 @@ export default function OfficialsPage() {
                                 <div key={key} className={key === 'role' ? 'sm:col-span-2' : undefined}>
                                   <dt className="text-xs font-semibold uppercase tracking-[0.1em] text-fg-muted">{label}</dt>
                                   <dd className={`mt-1 break-words leading-relaxed ${!value ? 'text-fg-subtle italic' : key === 'full_name' ? 'text-base font-medium' : ''}`}>
-                                    {href ? <a href={href} className="text-accent hover:underline">{value}</a> : value ?? NOT_FOUND_LABEL}
+                                    {href ? (
+                                      <a href={href} className="text-accent hover:underline">{value}</a>
+                                    ) : value && SEARCHED_FIELDS.has(key) ? (
+                                      <Highlighted text={value} terms={terms} />
+                                    ) : (
+                                      value ?? NOT_FOUND_LABEL
+                                    )}
                                   </dd>
                                 </div>
                               );
