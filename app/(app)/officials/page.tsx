@@ -15,6 +15,9 @@
 //
 // SRS-309.2, AO, Contact search no results: a submitted search that matches
 // nobody shows "No contacts match your search."
+//
+// SRS-309.5, AO, Clear contact search: clearing the search field lists all of
+// the user's officials again.
 
 import Link from 'next/link';
 import { BookUser, ChevronRight, FileText, Search } from 'lucide-react';
@@ -118,6 +121,13 @@ export default function OfficialsPage() {
   const searching = submittedSearch.trim() !== '';
   const terms = searchTerms(submittedSearch) ?? [];
 
+  // SRS-309.5: clearing the field (deleting the text, or the field's clear
+  // button) lists every official again, without pressing Search.
+  function changeSearch(value: string) {
+    setSearchText(value);
+    if (value.trim() === '') setSubmittedSearch('');
+  }
+
   function submitSearch(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmittedSearch(searchText);
@@ -198,7 +208,7 @@ export default function OfficialsPage() {
                     data-testid="contact-search"
                     type="search"
                     value={searchText}
-                    onChange={(event) => setSearchText(event.target.value)}
+                    onChange={(event) => changeSearch(event.target.value)}
                     placeholder="Search by name, title, or role"
                     className="min-h-12 w-full min-w-0 border-0 bg-transparent py-3 pr-3 text-sm text-fg outline-none placeholder:text-fg-subtle"
                   />
