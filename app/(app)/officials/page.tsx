@@ -21,6 +21,10 @@
 //
 // SRS-309.3, AO, Search result source: while a search is shown, each result
 // lists the title of every document the official was found in.
+//
+// SRS-309.4, AO, Open search result: in the results, the contact's name opens
+// the most recent extraction that found them, and each source title opens the
+// extraction for that document.
 
 import Link from 'next/link';
 import { BookUser, ChevronRight, FileText, Search } from 'lucide-react';
@@ -33,7 +37,7 @@ import { cardClasses } from '../../components/ui/Card';
 import SignedOutNotice from '../../components/ui/SignedOutNotice';
 import { NOT_FOUND_LABEL, OFFICIAL_FIELDS } from '../../../lib/extractions';
 import { buttonClasses } from '../../components/ui/Button';
-import { NO_CONTACTS_MATCH_MESSAGE, groupByTown, searchContacts, type MyOfficial, type OfficialSource } from '../../../lib/officialsList';
+import { NO_CONTACTS_MATCH_MESSAGE, contactExtractionHref, extractionHref, groupByTown, searchContacts, type MyOfficial, type OfficialSource } from '../../../lib/officialsList';
 import { matchRanges, searchTerms } from '../../../lib/search';
 
 // SRS-309.1: the searched words in a name, title, or role, marked the same way
@@ -254,6 +258,11 @@ export default function OfficialsPage() {
                                   <dd className={`mt-1 break-words leading-relaxed ${!value ? 'text-fg-subtle italic' : key === 'full_name' ? 'text-base font-medium' : ''}`}>
                                     {href ? (
                                       <a href={href} className="text-accent hover:underline">{value}</a>
+                                    ) : value && key === 'full_name' && searching && contactExtractionHref(official) ? (
+                                      // SRS-309.4: selecting a contact in the results opens the extraction that found them.
+                                      <Link href={contactExtractionHref(official)!} data-testid="result-contact-link" className="text-accent hover:underline">
+                                        <Highlighted text={value} terms={terms} />
+                                      </Link>
                                     ) : value && SEARCHED_FIELDS.has(key) ? (
                                       <Highlighted text={value} terms={terms} />
                                     ) : (
@@ -275,7 +284,10 @@ export default function OfficialsPage() {
                                 {official.sources.map((source) => (
                                   <li key={source.extraction_id} className="flex items-start gap-2 leading-snug">
                                     <FileText aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-fg-subtle" />
-                                    <span className="min-w-0 break-words">{source.title}</span>
+                                    {/* SRS-309.4: each source opens the extraction that found the contact there. */}
+                                    <Link href={extractionHref(source)} data-testid="result-extraction-link" className="min-w-0 break-words text-accent hover:underline">
+                                      {source.title}
+                                    </Link>
                                   </li>
                                 ))}
                               </ul>
