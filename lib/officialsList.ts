@@ -106,3 +106,15 @@ export function searchContacts<T extends Pick<MyOfficial, 'full_name' | 'title' 
 // SRS-309.2, AO, Contact search no results — shown when a submitted contact
 // search matches nobody.
 export const NO_CONTACTS_MATCH_MESSAGE = 'No contacts match your search.';
+
+// SRS-309.4, AO, Open search result — the page of the extraction a contact was
+// found in. The list reads extractions oldest first, so an official's last
+// source is the most recent extraction, which also gave the details shown.
+export function extractionHref(source: Pick<OfficialSource, 'extraction_id'>): string {
+  return `/extractions/${source.extraction_id}`;
+}
+
+export function contactExtractionHref(official: Pick<MyOfficial, 'sources'>): string | null {
+  const latest = official.sources[official.sources.length - 1];
+  return latest ? extractionHref(latest) : null;
+}
