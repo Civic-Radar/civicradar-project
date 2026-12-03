@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { useIsAdministrator } from "../admin/retrieval/useIsAdministrator";
 import SidebarBranch from "./art/SidebarBranch";
+import { endServerSession } from "../../lib/signOut";
 
 // `also` lists other pages that belong to the same item, so it stays highlighted
 // on them (Contacts has tabs for its pages; see app/components/ContactsTabs.tsx).
@@ -90,8 +91,23 @@ function Brand({ onNavigate }: { onNavigate?: () => void }) {
 // Logging out forgets the saved sign-in token and returns to the landing page.
 // A full page load (not a client-side route change) so nothing from the signed-in
 // session stays in memory, and Back doesn't return to the signed-in page.
+//
+// SRS-310.4 (AO): before that, it asks the server to end the session, so the old
+// token is refused even if a copy of it is still around. If the server can't be
+// reached, logging out still goes ahead (see lib/signOut.ts).
 function LogOutButton({ onNavigate }: { onNavigate?: () => void }) {
-  function logOut() {
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  async function logOut() {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    let token: string | null = null;
+    try {
+      token = localStorage.getItem("access_token");
+    } catch {
+      // Storage can be blocked; there is no saved session then.
+    }
+    await endServerSession(token);
     try {
       localStorage.removeItem("access_token");
     } catch {
@@ -106,6 +122,7 @@ function LogOutButton({ onNavigate }: { onNavigate?: () => void }) {
       <button
         type="button"
         onClick={logOut}
+        disabled={loggingOut}
         className="flex min-h-12 w-full items-center gap-3 rounded-md p-3 text-left text-sm font-medium text-sidebar-muted transition-colors hover:bg-sidebar-active hover:text-on-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-on-dark"
       >
         <LogOut className="h-5 w-5 shrink-0" strokeWidth={1.7} aria-hidden="true" />
