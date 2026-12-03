@@ -16,6 +16,9 @@
 //
 // SRS-303.2, AO, Source document link: the document title is a link to the
 // source document's detail page (SRS-203.1, /documents/<id>).
+// SRS-303.3, AO, Unavailable source message: if the document was removed, the
+// title still looks like a link, and selecting it shows "The source document is
+// no longer available."
 //
 // SRS-307.2, AO, Known failure cause: a failed extraction also says why when the
 // file could not be read, was over the size limit, or was missing.
@@ -39,6 +42,7 @@ import {
   NOT_FOUND_LABEL,
   NO_OFFICIALS_MESSAGE,
   OFFICIAL_FIELDS,
+  SOURCE_UNAVAILABLE_MESSAGE,
   STATUS_STYLES,
   formatDateTime,
   isInProgress,
@@ -60,6 +64,8 @@ export default function ExtractionPage({ params }: { params: { id: string } }) {
   // SRS-307.5 / SRS-307.6: a retry is being requested; why it could not be.
   const [retrying, setRetrying] = useState(false);
   const [retryError, setRetryError] = useState('');
+  // SRS-303.3: the user selected the link of a source document that was removed.
+  const [sourceUnavailable, setSourceUnavailable] = useState(false);
   const router = useRouter();
 
   const load = useCallback(
@@ -202,8 +208,22 @@ export default function ExtractionPage({ params }: { params: { id: string } }) {
                 {extraction.source_document_title}
               </Link>
             ) : (
-              <p className="break-words text-base font-medium">{extraction.source_document_title}</p>
+              // SRS-303.3: the source document was removed. The title is still a
+              // link, and selecting it says the document is no longer available.
+              <button
+                type="button"
+                data-testid="source-document-link"
+                onClick={() => setSourceUnavailable(true)}
+                className="inline-block break-words text-left text-base font-medium text-accent hover:underline"
+              >
+                {extraction.source_document_title}
+              </button>
             )}
+            {!sourceHref && sourceUnavailable ? (
+              <p role="status" data-testid="source-unavailable" className={alertClasses('info', 'mt-3')}>
+                {SOURCE_UNAVAILABLE_MESSAGE}
+              </p>
+            ) : null}
 
             {/* SRS-306.1: the current status */}
             <div className="mt-5 flex items-center gap-3">
