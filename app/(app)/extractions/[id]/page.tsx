@@ -19,6 +19,8 @@
 //
 // SRS-307.2, AO, Known failure cause: a failed extraction also says why when the
 // file could not be read, was over the size limit, or was missing.
+// SRS-307.3, AO, Unknown failure cause: any other failure says "Something went
+// wrong. Please try again." (the server sends it as failure_message).
 //
 // SRS-307.5, AO, Retry control: a Failed extraction shows a Retry button.
 // SRS-307.6, AO, Retry attempt: Retry creates a new extraction request for the

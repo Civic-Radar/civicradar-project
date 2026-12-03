@@ -127,7 +127,9 @@ export type FailureCause = 'Unreadable file' | 'File too large' | 'Missing sourc
 // One extraction as returned by GET /api/extractions/[id].
 export type ExtractionDetail = Extraction & {
   failure_cause: FailureCause | null;
-  // SRS-307.2: the cause in plain words when it is a known one; null otherwise.
+  // SRS-307.2 / SRS-307.3: for a Failed extraction, the cause in plain words, or
+  // "Something went wrong. Please try again." when it is not a known one. Null
+  // for an extraction that did not fail.
   failure_message: string | null;
 };
 
@@ -141,6 +143,16 @@ export const FAILURE_CAUSE_MESSAGES: Record<Exclude<FailureCause, 'Other'>, stri
 
 export function failureCauseMessage(cause: string | null): string | null {
   return cause && cause in FAILURE_CAUSE_MESSAGES ? FAILURE_CAUSE_MESSAGES[cause as keyof typeof FAILURE_CAUSE_MESSAGES] : null;
+}
+
+// SRS-307.3 — a failure whose cause is not one of the known causes (for example
+// 'Other', or no cause recorded) shows this instead.
+export const UNKNOWN_FAILURE_MESSAGE = 'Something went wrong. Please try again.';
+
+// The message shown under a failed extraction: the known cause (SRS-307.2), or
+// the unknown-cause message (SRS-307.3).
+export function failedExtractionMessage(cause: string | null): string {
+  return failureCauseMessage(cause) ?? UNKNOWN_FAILURE_MESSAGE;
 }
 
 // GET /api/extractions/[id] response: officials is filled once the extraction is Completed.
