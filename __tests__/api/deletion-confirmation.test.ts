@@ -29,7 +29,8 @@ describe('Deletion confirmation (SRS-305.2)', () => {
     // The page wires each row's Delete control to its own extraction and builds the
     // message from that extraction's source document title.
     const page = readFileSync('app/(app)/extractions/page.tsx', 'utf8');
-    expect(page).toContain('onClick={() => setConfirmingId(e.extraction_id)}');
+    expect(page).toContain('onClick={() => confirmDeletion(e.extraction_id)}');
+    expect(page).toMatch(/function confirmDeletion\(extractionId: number\) \{[^}]*setConfirmingId\(extractionId\);/);
     expect(page).toContain('confirmingId === e.extraction_id');
     expect(page).toContain('deletionConfirmationMessage(e.source_document_title)');
   });
