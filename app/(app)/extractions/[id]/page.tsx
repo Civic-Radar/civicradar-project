@@ -19,6 +19,8 @@
 //
 // SRS-307.2, AO, Known failure cause: a failed extraction also says why when the
 // file could not be read, was over the size limit, or was missing.
+// SRS-307.3, AO, Unknown failure cause: any other failure says "Something went
+// wrong. Please try again." (the server sends it as failure_message).
 //
 // SRS-307.5, AO, Retry control: a Failed extraction shows a Retry button.
 // SRS-307.6, AO, Retry attempt: Retry creates a new extraction request for the
@@ -282,27 +284,32 @@ export default function ExtractionPage({ params }: { params: { id: string } }) {
         ) : null}
 
         {extraction?.status === 'Failed' ? (
-          <div role="alert" className={alertClasses('error')}>
-            <p>Extraction was not completed.</p>
-            {/* SRS-307.2: the cause, when it is a known one */}
-            {extraction.failure_message ? (
-              <p data-testid="failure-cause" className="mt-1">{extraction.failure_message}</p>
-            ) : null}
-          </div>
-        ) : null}
-
-        {/* SRS-307.5: a Failed extraction can be retried */}
-        {showsRetryControl(extraction?.status) ? (
           <div className="space-y-3">
-            <button
-              type="button"
-              data-testid="retry-extraction"
-              onClick={retry}
-              disabled={retrying}
-              className={buttonClasses({ variant: 'primary' })}
-            >
-              {retrying ? RETRYING_LABEL : RETRY_LABEL}
-            </button>
+            {/* The message on the left and Retry on the right, in one box. On a
+                narrow screen Retry wraps under the message. */}
+            <div className={alertClasses('error', 'flex flex-wrap items-center justify-between gap-4')}>
+              <div role="alert" className="min-w-0">
+                {/* The heading, then the reason under it, so the two lines read as one message. */}
+                <p className="font-semibold">Extraction was not completed.</p>
+                {/* SRS-307.2: the known cause; SRS-307.3: otherwise "Something went wrong. Please try again." */}
+                {extraction.failure_message ? (
+                  <p data-testid="failure-cause" className="mt-1">{extraction.failure_message}</p>
+                ) : null}
+              </div>
+
+              {/* SRS-307.5: a Failed extraction can be retried */}
+              {showsRetryControl(extraction?.status) ? (
+                <button
+                  type="button"
+                  data-testid="retry-extraction"
+                  onClick={retry}
+                  disabled={retrying}
+                  className={buttonClasses({ variant: 'primary', className: 'shrink-0' })}
+                >
+                  {retrying ? RETRYING_LABEL : RETRY_LABEL}
+                </button>
+              ) : null}
+            </div>
             {retryError ? (
               <p role="alert" data-testid="retry-error" className={alertClasses('error')}>{retryError}</p>
             ) : null}

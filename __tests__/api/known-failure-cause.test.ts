@@ -57,8 +57,9 @@ describe('Known failure cause (SRS-307.2)', () => {
     expect((await open('Failed', 'Missing source file')).failure_message).toBe('The source file could not be found.');
   });
 
-  it('gives no cause for a failure that is not one of the known causes (SRS-307.3)', async () => {
-    expect((await open('Failed', 'Other')).failure_message).toBeNull();
+  it('gives no known cause for a failure that is not one of the known causes (SRS-307.3 shows its own message)', async () => {
+    expect(failureCauseMessage('Other')).toBeNull();
+    expect((await open('Failed', 'Other')).failure_message).toBe('Something went wrong. Please try again.');
   });
 
   it('gives no cause for an extraction that did not fail', async () => {

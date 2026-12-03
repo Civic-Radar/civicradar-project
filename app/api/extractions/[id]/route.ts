@@ -11,7 +11,7 @@
 //   403  the extraction belongs to someone else (access denied; nothing about it is returned)
 //   404  no extraction with that id
 import { getSupabaseClient } from '../../../../lib/supabase';
-import { ACCESS_DENIED_MESSAGE, DELETION_FAILURE_MESSAGE, failureCauseMessage } from '../../../../lib/extractions';
+import { ACCESS_DENIED_MESSAGE, DELETION_FAILURE_MESSAGE, failedExtractionMessage } from '../../../../lib/extractions';
 import { failStaleExtractions } from '../../../../lib/extraction/staleExtractions';
 
 // Always read the current row so a status change shows up on the next request.
@@ -72,7 +72,8 @@ export async function GET(request: Request, { params }: { params: { id: string }
   }
 
   // SRS-307.2: a failed extraction also says why, when the cause is a known one.
-  const failure_message = extraction.status === 'Failed' ? failureCauseMessage(extraction.failure_cause) : null;
+  // SRS-307.2 / SRS-307.3: a known cause in plain words, otherwise the unknown-cause message.
+  const failure_message = extraction.status === 'Failed' ? failedExtractionMessage(extraction.failure_cause) : null;
 
   return Response.json({ extraction: { ...extraction, failure_message }, officials }, { status: 200 });
 }
