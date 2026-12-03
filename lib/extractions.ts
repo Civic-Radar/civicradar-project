@@ -78,6 +78,10 @@ export function isDeletionCancelKey(key: string): boolean {
 // SRS-305.5 — shown on the Saved tab once the server confirms a deletion.
 export const DELETION_SUCCESS_MESSAGE = 'Extraction deleted.';
 
+// SRS-305.6 — shown on the Saved tab when a confirmed deletion fails. The
+// extraction stays in the list.
+export const DELETION_FAILURE_MESSAGE = 'The extraction could not be deleted. Please try again.';
+
 // SRS-304.1 — when an extraction was performed: when it finished, or when it was
 // requested if it hasn't finished.
 export function extractionDate(extraction: { requested_at: string; completed_at: string | null }): string {

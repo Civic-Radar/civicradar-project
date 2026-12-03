@@ -11,7 +11,7 @@
 //   403  the extraction belongs to someone else (access denied; nothing about it is returned)
 //   404  no extraction with that id
 import { getSupabaseClient } from '../../../../lib/supabase';
-import { ACCESS_DENIED_MESSAGE, failureCauseMessage } from '../../../../lib/extractions';
+import { ACCESS_DENIED_MESSAGE, DELETION_FAILURE_MESSAGE, failureCauseMessage } from '../../../../lib/extractions';
 import { failStaleExtractions } from '../../../../lib/extraction/staleExtractions';
 
 // Always read the current row so a status change shows up on the next request.
@@ -107,7 +107,7 @@ export async function DELETE(request: Request, { params }: { params: { id: strin
     .eq('extraction_id', extractionId)
     .maybeSingle();
 
-  if (error) return Response.json({ error: 'The extraction could not be deleted.' }, { status: 500 });
+  if (error) return Response.json({ error: DELETION_FAILURE_MESSAGE }, { status: 500 });
   if (!extraction) return Response.json({ error: 'Extraction not found.' }, { status: 404 });
   if (extraction.user_id !== user.id) return Response.json({ error: ACCESS_DENIED_MESSAGE }, { status: 403 });
 
@@ -118,6 +118,6 @@ export async function DELETE(request: Request, { params }: { params: { id: strin
     .eq('extraction_id', extractionId)
     .eq('user_id', user.id);
 
-  if (deleteError) return Response.json({ error: 'The extraction could not be deleted.' }, { status: 500 });
+  if (deleteError) return Response.json({ error: DELETION_FAILURE_MESSAGE }, { status: 500 });
   return Response.json({ deleted: true }, { status: 200 });
 }
