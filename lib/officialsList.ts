@@ -102,3 +102,7 @@ export function searchContacts<T extends Pick<MyOfficial, 'full_name' | 'title' 
   if (!terms) return officials;
   return officials.filter((o) => termScore([o.full_name, o.title, o.role], terms) === terms.length);
 }
+
+// SRS-309.2, AO, Contact search no results — shown when a submitted contact
+// search matches nobody.
+export const NO_CONTACTS_MATCH_MESSAGE = 'No contacts match your search.';
