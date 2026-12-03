@@ -118,7 +118,9 @@ describe('SRS-309.1: the Officials tab search box', () => {
   });
 
   it('filters only when the search is submitted, not on every key', () => {
-    expect(page).toContain('onChange={(event) => setSearchText(event.target.value)}');
+    expect(page).toContain('onChange={(event) => changeSearch(event.target.value)}');
+    // Typing only changes the box; only an empty box changes the list (SRS-309.5).
+    expect(page).toMatch(/function changeSearch\(value: string\) \{\s*setSearchText\(value\);\s*if \(value\.trim\(\) === ''\) setSubmittedSearch\(''\);\s*\}/);
     expect(page).toContain('setSubmittedSearch(searchText)');
     expect(page).toContain('const shown = searchContacts(officials, submittedSearch);');
   });
