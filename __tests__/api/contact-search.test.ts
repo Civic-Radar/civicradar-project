@@ -75,6 +75,31 @@ describe('SRS-309.1: contact search by name, title, or role', () => {
     expect(searchContacts(CONTACTS, '   ')).toEqual(CONTACTS);
   });
 
+  // The site search's rules (searchTerms, SRS-506), reused here.
+  it('matches several words in any order, across name, title, and role', () => {
+    expect(names(searchContacts(CONTACTS, 'city clerk'))).toEqual(['Jane Doe']);
+    expect(names(searchContacts(CONTACTS, 'clerk city'))).toEqual(['Jane Doe']);
+    expect(names(searchContacts(CONTACTS, 'jane records'))).toEqual(['Jane Doe']);
+  });
+
+  it('every word must match', () => {
+    expect(searchContacts(CONTACTS, 'clerk planner')).toEqual([]);
+  });
+
+  it('ignores common words such as "the" and "of"', () => {
+    expect(names(searchContacts(CONTACTS, 'the clerk of the city'))).toEqual(['Jane Doe']);
+  });
+
+  it('"Mayor\'s" finds the Mayor, with a straight or curly apostrophe', () => {
+    const mayor = official('Dominick Pangallo', 'Mayor', null);
+    expect(names(searchContacts([mayor, JOHN], "mayor's"))).toEqual(['Dominick Pangallo']);
+    expect(names(searchContacts([mayor, JOHN], 'Mayor’s'))).toEqual(['Dominick Pangallo']);
+  });
+
+  it('ignores punctuation in the search', () => {
+    expect(names(searchContacts(CONTACTS, 'clerk!'))).toEqual(['Jane Doe']);
+  });
+
   it('does not change the list it was given', () => {
     const list = [...CONTACTS];
     searchContacts(list, 'clerk');
@@ -109,5 +134,12 @@ describe('SRS-309.1: the Officials tab search box', () => {
 
   it('shows how many officials match', () => {
     expect(page).toContain('`${shown.length} of ${officials.length}');
+  });
+
+  it('highlights the searched words in the name, title, and role, like the Search page', () => {
+    expect(page).toContain("import { matchRanges, searchTerms } from '../../../lib/search';");
+    expect(page).toContain("const SEARCHED_FIELDS = new Set(['full_name', 'title', 'role']);");
+    expect(page).toContain('<Highlighted text={value} terms={terms} />');
+    expect(page).toContain('<mark key={index}');
   });
 });
