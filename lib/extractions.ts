@@ -13,6 +13,10 @@ export function sourceDocumentHref(extraction: { document_id: number | null }): 
   return extraction.document_id === null ? null : `/documents/${extraction.document_id}`;
 }
 
+// SRS-303.3 — shown when the user selects the source link of an extraction whose
+// source document was removed from Civic Radar (document_id is null).
+export const SOURCE_UNAVAILABLE_MESSAGE = 'The source document is no longer available.';
+
 // SRS-310.2 — returned (with HTTP 403) when the signed-in user doesn't own the extraction.
 export const ACCESS_DENIED_MESSAGE = "You don't have access to this extraction.";
 
