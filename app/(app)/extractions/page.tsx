@@ -26,6 +26,10 @@
 // SRS-305.5, AO, Deletion success message: once the server confirms the
 // deletion, the page shows "Extraction deleted." It is not shown when the
 // deletion fails, and it clears when the user starts another deletion.
+//
+// SRS-305.6, AO, Deletion failure message: when the deletion fails, the page
+// shows "The extraction could not be deleted. Please try again." and the
+// extraction stays in the list, so the user can try again.
 
 import Link from 'next/link';
 import { FolderOpen, Search } from 'lucide-react';
@@ -35,7 +39,7 @@ import { alertClasses } from '../../components/ui/Alert';
 import { buttonClasses } from '../../components/ui/Button';
 import { cardClasses } from '../../components/ui/Card';
 import SignedOutNotice from '../../components/ui/SignedOutNotice';
-import { DELETION_SUCCESS_MESSAGE, deletionConfirmationMessage, extractionDate, isDeletionCancelKey, filterSavedExtractions, formatDateTime, officialsFoundLabel } from '../../../lib/extractions';
+import { DELETION_FAILURE_MESSAGE, DELETION_SUCCESS_MESSAGE,deletionConfirmationMessage, extractionDate, isDeletionCancelKey, filterSavedExtractions, formatDateTime, officialsFoundLabel } from '../../../lib/extractions';
 import type { SavedExtraction } from '../../../lib/extractions';
 
 export default function SavedExtractionsPage() {
@@ -77,9 +81,10 @@ export default function SavedExtractionsPage() {
     }).catch(() => null);
     setDeleting(false);
 
+    // SRS-305.6: any failure (the network, or an error from the server) shows the
+    // same message, and the extraction stays in the list.
     if (!res?.ok) {
-      const data = res ? await res.json().catch(() => ({})) : {};
-      setError(data.error || 'The extraction could not be deleted.');
+      setError(DELETION_FAILURE_MESSAGE);
       return;
     }
     setConfirmingId(null);
