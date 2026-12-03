@@ -25,12 +25,16 @@
 // SRS-307.3, AO, Unknown failure cause: any other failure says "Something went
 // wrong. Please try again." (the server sends it as failure_message).
 //
+// SRS-306.2, AO, Progress indicator: while the extraction is Queued or
+// Processing, its status shows a spinning icon.
+//
 // SRS-307.5, AO, Retry control: a Failed extraction shows a Retry button.
 // SRS-307.6, AO, Retry attempt: Retry creates a new extraction request for the
 // same document and opens it. The failed one stays in the user's list.
 
 import { BookOpen } from 'lucide-react';
 import Link from 'next/link';
+import ExtractionStatusBadge from '../../../components/ExtractionStatusBadge';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { RETRYING_LABEL, RETRY_LABEL, retryExtraction, showsRetryControl } from '../../../../lib/extractionRetry';
@@ -43,7 +47,6 @@ import {
   NO_OFFICIALS_MESSAGE,
   OFFICIAL_FIELDS,
   SOURCE_UNAVAILABLE_MESSAGE,
-  STATUS_STYLES,
   formatDateTime,
   isInProgress,
   sortByDetailsFound,
@@ -225,15 +228,10 @@ export default function ExtractionPage({ params }: { params: { id: string } }) {
               </p>
             ) : null}
 
-            {/* SRS-306.1: the current status */}
+            {/* SRS-306.1: the current status; SRS-306.2: a progress indicator while it is running */}
             <div className="mt-5 flex items-center gap-3">
               <p className="text-xs font-semibold uppercase tracking-[0.1em] text-fg-muted">Status</p>
-              <span
-                data-testid="extraction-status"
-                className={`inline-flex w-fit items-center whitespace-nowrap rounded-md border px-2 py-1 text-xs font-medium leading-tight ${STATUS_STYLES[extraction.status] ?? ''}`}
-              >
-                {extraction.status}
-              </span>
+              <ExtractionStatusBadge status={extraction.status} testId="extraction-status" />
             </div>
 
             <dl className="mt-5 grid gap-3 border-t border-line pt-5 text-xs leading-relaxed text-fg-muted sm:grid-cols-3">
