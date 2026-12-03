@@ -12,6 +12,9 @@
 // SRS-309.1, AO, Contact search: a search box lists only the officials whose
 // name, title, or role contains the search text, ignoring letter case. The list
 // changes when the search is submitted (the Search button or Enter).
+//
+// SRS-309.2, AO, Contact search no results: a submitted search that matches
+// nobody shows "No contacts match your search."
 
 import Link from 'next/link';
 import { BookUser, ChevronRight, FileText, Search } from 'lucide-react';
@@ -24,7 +27,7 @@ import { cardClasses } from '../../components/ui/Card';
 import SignedOutNotice from '../../components/ui/SignedOutNotice';
 import { NOT_FOUND_LABEL, OFFICIAL_FIELDS } from '../../../lib/extractions';
 import { buttonClasses } from '../../components/ui/Button';
-import { groupByTown, searchContacts, type MyOfficial, type OfficialSource } from '../../../lib/officialsList';
+import { NO_CONTACTS_MATCH_MESSAGE, groupByTown, searchContacts, type MyOfficial, type OfficialSource } from '../../../lib/officialsList';
 import { matchRanges, searchTerms } from '../../../lib/search';
 
 // SRS-309.1: the searched words in a name, title, or role, marked the same way
@@ -210,6 +213,13 @@ export default function OfficialsPage() {
                   ? `${shown.length} of ${officials.length} ${officials.length === 1 ? 'official' : 'officials'}`
                   : `${officials.length} ${officials.length === 1 ? 'official' : 'officials'}`}
               </h2>
+
+              {/* SRS-309.2: the search matched nobody */}
+              {searching && shown.length === 0 ? (
+                <p role="status" data-testid="no-contacts-match" className="mt-4 rounded-md border border-line px-6 py-10 text-center text-sm font-semibold text-fg-muted">
+                  {NO_CONTACTS_MATCH_MESSAGE}
+                </p>
+              ) : null}
 
               {/* Task 311.1-8: one section per city */}
               <div className="mt-4 space-y-8">
