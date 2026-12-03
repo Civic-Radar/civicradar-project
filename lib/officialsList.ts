@@ -11,6 +11,7 @@
 //   - only people with an email address or telephone number are listed;
 //   - each entry lists every document it was found in.
 import { mergeDetails, nameKey } from './extraction/sharedOfficials';
+import { searchTerms, termScore } from './search';
 
 export type OfficialSource = { extraction_id: number; document_id: number | null; title: string };
 
@@ -91,10 +92,13 @@ export function groupByTown(officials: MyOfficial[]): TownGroup[] {
 }
 
 // SRS-309.1, AO, Contact search — the officials whose name, title, or role
-// contains the search text, ignoring letter case and spaces around it. Email,
-// phone, and town are not searched. An empty search lists them all.
+// contains the search text, ignoring letter case. Uses the site search's rules
+// (searchTerms in lib/search.ts, SRS-506): the text is split into words, common
+// words such as "the" are dropped, and "Mayor's" searches for "mayor". An
+// official matches when every word appears in their name, title, or role, in any
+// order. Email, phone, and town are not searched. An empty search lists them all.
 export function searchContacts<T extends Pick<MyOfficial, 'full_name' | 'title' | 'role'>>(officials: T[], query: string): T[] {
-  const text = query.trim().toLowerCase();
-  if (!text) return officials;
-  return officials.filter((o) => [o.full_name, o.title, o.role].some((field) => field?.toLowerCase().includes(text)));
+  const terms = searchTerms(query);
+  if (!terms) return officials;
+  return officials.filter((o) => termScore([o.full_name, o.title, o.role], terms) === terms.length);
 }
