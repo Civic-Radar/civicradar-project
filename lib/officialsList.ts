@@ -89,3 +89,12 @@ export function groupByTown(officials: MyOfficial[]): TownGroup[] {
     a.town_id === null ? 1 : b.town_id === null ? -1 : a.town_name.localeCompare(b.town_name),
   );
 }
+
+// SRS-309.1, AO, Contact search — the officials whose name, title, or role
+// contains the search text, ignoring letter case and spaces around it. Email,
+// phone, and town are not searched. An empty search lists them all.
+export function searchContacts<T extends Pick<MyOfficial, 'full_name' | 'title' | 'role'>>(officials: T[], query: string): T[] {
+  const text = query.trim().toLowerCase();
+  if (!text) return officials;
+  return officials.filter((o) => [o.full_name, o.title, o.role].some((field) => field?.toLowerCase().includes(text)));
+}
