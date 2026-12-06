@@ -1,4 +1,4 @@
-import { getSupabaseClient } from '../../../../lib/supabase';
+import { getAuthenticatedUser, getToken } from '../../../../lib/residentAuth';
 
 // Always read the current row; never serve a build-time snapshot.
 export const dynamic = 'force-dynamic';
@@ -10,23 +10,23 @@ const LOAD_ERROR = 'This meeting could not be loaded. Please try again.';
 // (SRS-502.2, SRS-502.3, SRS-502.9), its linked documents (SRS-220.7, SRS-502.4),
 // whether the town's source provides agenda items and recordings (SRS-502.8),
 // and, when it provides them, the meeting's agenda items in agenda order (SRS-502.6).
-// No access control yet: any caller can read stored meetings.
-export async function GET(_request: Request, { params }: { params: { id: string } }) {
+// Signed-in users only (#859): the meeting details page is a signed-in page, and
+// the reads use the service role key, so a request without a valid token gets 401.
+export async function GET(request: Request, { params }: { params: { id: string } }) {
+  const token = getToken(request);
+  if (!token) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+
   const meetingId = Number(params.id);
   if (!/^\d+$/.test(params.id) || !Number.isSafeInteger(meetingId)) {
     return Response.json({ error: 'Invalid meeting id.' }, { status: 400 });
   }
 
-  // Reads need the service role key (RLS is deny-by-default).
-  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
-    return Response.json({ error: 'The Supabase service role key is not configured.' }, { status: 500 });
-  }
-
-  const supabase = getSupabaseClient();
-
-  if (!supabase) {
+  // getAuthenticatedUser needs the service role key (RLS is deny-by-default).
+  const { user, supabase, configError } = await getAuthenticatedUser(token);
+  if (configError || !supabase) {
     return Response.json({ error: 'Supabase credentials are not configured.' }, { status: 500 });
   }
+  if (!user) return Response.json({ error: 'Invalid or expired token.' }, { status: 401 });
 
   const { data: meeting, error: meetingError } = await supabase
     .from('meetings')

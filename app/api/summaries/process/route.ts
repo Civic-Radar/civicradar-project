@@ -29,8 +29,10 @@ export async function POST(request: Request) {
     return Response.json({ error: 'Supabase credentials are not configured.' }, { status: 500 });
   }
 
+  // #859: the read error is logged here, never sent (the same rule as #757).
   if (result.kind === 'read_failed') {
-    return Response.json({ error: result.message }, { status: 500 });
+    console.error(`Summary processing: could not read pending documents: ${result.message}`);
+    return Response.json({ error: 'Pending documents could not be read. Please try again.' }, { status: 500 });
   }
 
   return Response.json({ processed: result.processed }, { status: 200 });

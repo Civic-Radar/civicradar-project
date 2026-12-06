@@ -239,7 +239,7 @@ function runRetrieval() {
 }
 
 function getMeeting(id: number) {
-  return GET(new Request(`http://localhost/api/meetings/${id}`), { params: { id: String(id) } });
+  return GET(new Request(`http://localhost/api/meetings/${id}`, { headers: { Authorization: 'Bearer valid-token' } }), { params: { id: String(id) } });
 }
 
 describe('Meeting document link (SRS-220.7)', () => {

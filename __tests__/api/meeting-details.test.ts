@@ -39,6 +39,8 @@ function createFakeSupabase() {
   };
 
   return {
+    // The caller is signed in (#859).
+    auth: { getUser: async () => ({ data: { user: { id: 'user-1' } }, error: null }) },
     from(table: string) {
       // The meeting's linked documents (SRS-220.7): meeting 42 has two, others none.
       if (table === 'documents') {
@@ -78,7 +80,7 @@ vi.mock('../../lib/supabase', () => ({
 import { GET } from '../../app/api/meetings/[id]/route';
 
 function getMeeting(id: string) {
-  return GET(new Request(`http://localhost/api/meetings/${id}`), { params: { id } });
+  return GET(new Request(`http://localhost/api/meetings/${id}`, { headers: { Authorization: 'Bearer valid-token' } }), { params: { id } });
 }
 
 describe('Meeting details API (SRS-502.2)', () => {

@@ -99,7 +99,10 @@ export function useMeetingDetails(id: string): MeetingDetailsState {
     async function load() {
       try {
         const [response, towns, topics, matchingMeetings] = await Promise.all([
-          fetch(`/api/meetings/${encodeURIComponent(id)}`, { cache: 'no-store' }),
+          fetch(`/api/meetings/${encodeURIComponent(id)}`, {
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+            cache: 'no-store',
+          }),
           loadFollowed<{ town_id: number; followed: boolean }>('/api/followed-towns', 'towns', token),
           loadFollowed<{ name: string; followed: boolean }>('/api/followed-topics', 'topics', token),
           loadMatchingMeetings(token),

@@ -41,10 +41,10 @@ export function useMeetingsList(): MeetingsListState {
             headers: { Authorization: `Bearer ${token}` },
             cache: 'no-store',
           }),
-          fetch('/api/meetings', { cache: 'no-store' }),
+          fetch('/api/meetings', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }),
         ]);
         if (ignore) return;
-        if (followedRes.status === 401) { setState({ status: 'signedOut' }); return; }
+        if (followedRes.status === 401 || meetingsRes.status === 401) { setState({ status: 'signedOut' }); return; }
         if (!followedRes.ok || !meetingsRes.ok) { setState({ status: 'loadFailed' }); return; }
         const followed = await followedRes.json();
         const data = await meetingsRes.json();
