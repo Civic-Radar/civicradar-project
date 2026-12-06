@@ -281,7 +281,7 @@ describe('Meeting list errors (#757)', () => {
   it.each([['towns'], ['meetings'], ['documents']])('GET /api/meetings when %s cannot be read', async (table) => {
     db.failing.add(table);
 
-    await expectFixedMessage(await listMeetings(), 500, 'The meetings could not be loaded. Please try again.');
+    await expectFixedMessage(await listMeetings(new Request('http://localhost/api/meetings', { headers: AUTH })), 500, 'The meetings could not be loaded. Please try again.');
     expectLogged(TELLING);
   });
 });
@@ -293,7 +293,7 @@ describe('Meeting detail errors (#757)', () => {
       db.failing.add(table);
 
       await expectFixedMessage(
-        await getMeeting(new Request('http://localhost/api/meetings/42'), { params: { id: '42' } }),
+        await getMeeting(new Request('http://localhost/api/meetings/42', { headers: AUTH }), { params: { id: '42' } }),
         500,
         'This meeting could not be loaded. Please try again.',
       );

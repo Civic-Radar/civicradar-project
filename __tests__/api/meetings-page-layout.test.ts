@@ -33,6 +33,8 @@ const db = vi.hoisted(() => ({
 
 vi.mock('../../lib/supabase', () => ({
   getSupabaseClient: () => ({
+    // The caller is signed in (#859).
+    auth: { getUser: async () => ({ data: { user: { id: 'user-1' } }, error: null }) },
     from(table: string) {
       if (table === 'towns') {
         return {
@@ -282,7 +284,7 @@ describe('GET /api/meetings document_count', () => {
     ];
     db.documents = [{ meeting_id: 1 }, { meeting_id: 1 }, { meeting_id: 2 }, { meeting_id: 99 }];
 
-    const response = await GET();
+    const response = await GET(new Request('http://localhost/api/meetings', { headers: { Authorization: 'Bearer valid-token' } }));
 
     expect(response.status).toBe(200);
     const body = await response.json();
@@ -296,7 +298,7 @@ describe('GET /api/meetings document_count', () => {
   });
 
   it('makes no documents read when there are no meetings', async () => {
-    const response = await GET();
+    const response = await GET(new Request('http://localhost/api/meetings', { headers: { Authorization: 'Bearer valid-token' } }));
 
     expect(response.status).toBe(200);
     expect((await response.json()).meetings).toEqual([]);

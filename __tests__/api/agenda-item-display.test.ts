@@ -45,6 +45,8 @@ function query(table: string, rows: Row[]) {
 
 vi.mock('../../lib/supabase', () => ({
   getSupabaseClient: vi.fn(() => ({
+    // The caller is signed in (#859).
+    auth: { getUser: async () => ({ data: { user: { id: 'user-1' } }, error: null }) },
     from: (table: string) => {
       const rows: Record<string, Row[]> = { meetings: MEETINGS, towns, documents: [], agenda_items: agendaItems };
       if (!(table in rows)) throw new Error(`Unexpected table: ${table}`);
@@ -56,7 +58,7 @@ vi.mock('../../lib/supabase', () => ({
 import { GET } from '../../app/api/meetings/[id]/route';
 
 async function getMeeting(id: number) {
-  const response = await GET(new Request(`http://localhost/api/meetings/${id}`), { params: { id: String(id) } });
+  const response = await GET(new Request(`http://localhost/api/meetings/${id}`, { headers: { Authorization: 'Bearer valid-token' } }), { params: { id: String(id) } });
   return { status: response.status, body: await response.json() };
 }
 

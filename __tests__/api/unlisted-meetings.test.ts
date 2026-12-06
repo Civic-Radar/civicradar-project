@@ -57,6 +57,8 @@ vi.mock('../../lib/supabase', () => {
 
   return {
     getSupabaseClient: vi.fn(() => ({
+      // The caller is signed in (#859).
+      auth: { getUser: async () => ({ data: { user: { id: 'user-1' } }, error: null }) },
       from: vi.fn((table: string) => chain(table)),
       rpc: vi.fn(async (name: string) => {
         db.rpcCalls.push(name);
@@ -266,7 +268,7 @@ describe('GET /api/meetings/[id] (defect #498)', () => {
       }
       return { data: single ? null : [], error: null };
     };
-    const response = await getMeeting(new Request('http://localhost/api/meetings/5'), { params: { id: '5' } });
+    const response = await getMeeting(new Request('http://localhost/api/meetings/5', { headers: { Authorization: 'Bearer valid-token' } }), { params: { id: '5' } });
     return { status: response.status, body: await response.json() };
   }
 
