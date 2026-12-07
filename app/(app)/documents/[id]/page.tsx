@@ -6,11 +6,13 @@ import SignedOutNotice from '../../../components/ui/SignedOutNotice';
 import BackControl from './BackControl';
 import DocumentSummary from './DocumentSummary';
 import DownloadPdfButton from './DownloadPdfButton';
+import PdfViewer from './PdfViewer';
 import { useDocument } from './useDocument';
 import { retrievedAtEastern } from '../../../../lib/retrievalTime';
 
-// Document detail page. Identification, the stored PDF shown in the page, and
-// the summary or the Failed message (SRS-203.1, SRS-203.2, SRS-204.2, SRS-210.2).
+// Document detail page. Identification, the stored PDF shown in the page or the
+// PDF load failure message, and the summary or the Failed message (SRS-203.1,
+// SRS-203.2, SRS-204.2, SRS-210.2, SRS-218.1).
 // The Back control (SRS-203.4) shows above every state of the page.
 export default function DocumentDetailPage({ params }: { params: { id: string } }) {
   const state = useDocument(params.id);
@@ -57,16 +59,9 @@ export default function DocumentDetailPage({ params }: { params: { id: string } 
               summaryStatus={state.document.summary_status}
             />
 
-            {/* SRS-203.2 / SRS-205.1: the PDF stays inside the page, directly after the summary. */}
-            {state.document.pdf_url ? (
-              <iframe
-                title="Document PDF"
-                src={`${state.document.pdf_url}#page=1`}
-                className="block h-[75vh] min-h-[420px] w-full rounded-xl border border-line bg-card shadow-sm"
-              />
-            ) : (
-              <p className="text-fg-muted">The PDF is not available.</p>
-            )}
+            {/* SRS-203.2 / SRS-205.1: the PDF stays inside the page, directly after the summary.
+                SRS-218.1: the failure message takes its place when the stored PDF cannot be loaded. */}
+            <PdfViewer pdfUrl={state.document.pdf_url} />
           </div>
         )}
       </div>

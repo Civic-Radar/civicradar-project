@@ -79,6 +79,7 @@ vi.mock('../../app/(app)/documents/[id]/useDocument', () => ({
 
 import { GET } from '../../app/api/documents/[id]/route';
 import DocumentDetailPage from '../../app/(app)/documents/[id]/page';
+import { PdfLoadFailure } from '../../app/(app)/documents/[id]/PdfViewer';
 
 const CONSOLE_METHODS = ['log', 'error', 'warn', 'info', 'debug'] as const;
 
@@ -89,7 +90,13 @@ const PDF_LINK = '/api/documents/60/pdf?ticket=1795000000.AAAAAAAAAAAAAAAAAAAAAA
 const OWN_LINK = expect.stringMatching(/^\/api\/documents\/60\/pdf\?ticket=\d+\.[A-Za-z0-9_-]{43}$/);
 const STORAGE_ERROR = { message: 'Object not found (storage 404)' };
 const SIGN_FAILED_LOG = 'Stored PDF link could not be created for document 60.';
-const NOT_AVAILABLE = 'The PDF is not available.';
+// SRS-218.1: the PDF load failure message replaced "The PDF is not available.".
+// This is the text as rendered, with the apostrophe escaped.
+const NOT_AVAILABLE = 'This document&#x27;s file could not be loaded. The problem is with the file, not your connection.';
+// The failure message box, directly after the summary section and last on the page.
+const FAILURE_AFTER_SECTION = new RegExp(
+  `<\\/section><div role="alert"[^>]*>(?:(?!<\\/?div)[\\s\\S])*${NOT_AVAILABLE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:(?!<\\/?div)[\\s\\S])*<\\/div><\\/div>`,
+);
 
 const IDENTIFICATION = {
   document_id: 60,
@@ -334,11 +341,11 @@ describe('Document detail page in-page PDF (SRS-203.2)', () => {
     expect(markup).toMatch(/<\/section><iframe\b/);
   });
 
-  it('shows "The PDF is not available." in place of the viewer when pdf_url is null', () => {
+  it('shows the PDF load failure message (SRS-218.1) in place of the viewer when pdf_url is null', () => {
     const markup = renderLoaded(loadedDocument(null, 'First paragraph.'));
 
     expect(iframesIn(markup)).toEqual([]);
-    expect(markup).toMatch(new RegExp(`<\\/section><p class="text-fg-muted">${NOT_AVAILABLE.replace(/\./g, '\\.')}<\\/p><\\/div>`));
+    expect(markup).toMatch(FAILURE_AFTER_SECTION);
   });
 
   it('keeps the rest of the page unchanged when pdf_url is null', () => {
@@ -358,7 +365,7 @@ describe('Document detail page in-page PDF (SRS-203.2)', () => {
       withPdf
         .replace(downloadButton, '')
         .replace(sourceLink!, '')
-        .replace(viewer!, `<p class="text-fg-muted">${NOT_AVAILABLE}</p>`),
+        .replace(viewer!, renderToStaticMarkup(React.createElement(PdfLoadFailure))),
     );
   });
 });

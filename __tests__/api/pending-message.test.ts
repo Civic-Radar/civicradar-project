@@ -33,7 +33,13 @@ const PENDING_MESSAGE = 'Summary pending';
 const FAILED_MESSAGE = 'A summary could not be generated for this document. You can still read the original PDF below.';
 const DISCLAIMER = 'AI-generated summary. Verify against the source document.';
 const SOURCE_PDF_TEXT = 'View source PDF';
-const NOT_AVAILABLE = 'The PDF is not available.';
+// SRS-218.1: the PDF load failure message replaced "The PDF is not available.".
+// This is the text as rendered, with the apostrophe escaped.
+const NOT_AVAILABLE = 'This document&#x27;s file could not be loaded. The problem is with the file, not your connection.';
+// The failure message box, directly after the summary section and last on the page.
+const FAILURE_AFTER_SECTION = new RegExp(
+  `<\\/section><div role="alert"[^>]*>(?:(?!<\\/?div)[\\s\\S])*${NOT_AVAILABLE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:(?!<\\/?div)[\\s\\S])*<\\/div><\\/div>`,
+);
 const SUMMARY_TEXT = 'The council approved the budget.';
 const SIGNED_URL = 'https://example.supabase.co/storage/v1/object/sign/documents/1/1168.pdf?token=signed-token';
 const SOURCE_URL = 'https://example.org/files/60.pdf';
@@ -142,13 +148,13 @@ describe('Document detail page Pending message (SRS-206.1)', () => {
     ]);
   });
 
-  it('shows the not-available line directly after the section when there is no PDF link', () => {
+  it('shows the PDF load failure message directly after the section when there is no PDF link (SRS-218.1)', () => {
     const markup = renderLoaded({ ...PENDING_DOCUMENT, pdf_url: null });
 
     expect(markup).not.toContain('<iframe');
     expect(summarySection(markup)).toContain(PENDING_MESSAGE);
     expect(markup).toMatch(
-      new RegExp(`<\\/section><p class="text-fg-muted">${escapeRegExp(NOT_AVAILABLE)}<\\/p><\\/div>`),
+      FAILURE_AFTER_SECTION,
     );
   });
 
