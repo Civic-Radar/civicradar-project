@@ -1,4 +1,6 @@
 // SRS-209.1: the Documents list is sorted by meeting date, newest first.
+// With All towns (SRS-213.3) the one sort runs over every town's entries
+// together, so the list is never grouped by town.
 //
 // Entries keep their incoming order when their meetings start at the same time
 // (the route passes them newest retrieved first), and an entry with no meeting
