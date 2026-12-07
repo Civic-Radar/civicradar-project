@@ -365,7 +365,7 @@ describe('Document detail page in-page PDF (SRS-203.2)', () => {
       withPdf
         .replace(downloadButton, '')
         .replace(sourceLink!, '')
-        .replace(viewer!, renderToStaticMarkup(React.createElement(PdfLoadFailure))),
+        .replace(viewer!, renderToStaticMarkup(React.createElement(PdfLoadFailure, { sourceUrl: IDENTIFICATION.source_url }))),
     );
   });
 });
