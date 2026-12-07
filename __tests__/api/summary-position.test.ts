@@ -22,7 +22,13 @@ import DocumentDetailPage from '../../app/(app)/documents/[id]/page';
 const CONSOLE_METHODS = ['log', 'error', 'warn', 'info', 'debug'] as const;
 
 const SIGNED_URL = 'https://example.supabase.co/storage/v1/object/sign/documents/1/1168.pdf?token=signed-token';
-const NOT_AVAILABLE = 'The PDF is not available.';
+// SRS-218.1: the PDF load failure message replaced "The PDF is not available.".
+// This is the text as rendered, with the apostrophe escaped.
+const NOT_AVAILABLE = 'This document&#x27;s file could not be loaded. The problem is with the file, not your connection.';
+// The failure message box, directly after the summary section and last on the page.
+const FAILURE_AFTER_SECTION = new RegExp(
+  `<\\/section><div role="alert"[^>]*>(?:(?!<\\/?div)[\\s\\S])*${NOT_AVAILABLE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:(?!<\\/?div)[\\s\\S])*<\\/div><\\/div>`,
+);
 const SUMMARY_TEXT = 'The council approved the budget.';
 
 // A Complete document: the API returns summary_text only when the summary is Complete.
@@ -92,12 +98,12 @@ describe('Document detail page summary position (SRS-205.1)', () => {
     expect(markup).not.toContain(NOT_AVAILABLE);
   });
 
-  it('puts "The PDF is not available." directly after the summary when there is no PDF link', () => {
+  it('puts the PDF load failure message (SRS-218.1) directly after the summary when there is no PDF link', () => {
     const markup = renderLoaded({ ...COMPLETE_DOCUMENT, pdf_url: null });
 
     expect(markup.split('<section').length - 1).toBe(1);
     expect(markup).toMatch(SECTION_AFTER_TITLE);
-    expect(markup).toContain(`${SECTION_END}<p class="text-fg-muted">${NOT_AVAILABLE}</p>`);
+    expect(markup).toMatch(FAILURE_AFTER_SECTION);
     expect(markup).not.toContain('<iframe');
   });
 });

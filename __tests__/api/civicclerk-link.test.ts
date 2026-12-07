@@ -26,7 +26,13 @@ const SIGNED_URL = 'https://example.supabase.co/storage/v1/object/sign/documents
 const CIVICCLERK_URL = 'https://faketown.portal.civicclerk.com/event/1192/overview';
 const LINK_TEXT = 'Open on CivicClerk';
 const SOURCE_PDF_TEXT = 'View source PDF';
-const NOT_AVAILABLE = 'The PDF is not available.';
+// SRS-218.1: the PDF load failure message replaced "The PDF is not available.".
+// This is the text as rendered, with the apostrophe escaped.
+const NOT_AVAILABLE = 'This document&#x27;s file could not be loaded. The problem is with the file, not your connection.';
+// The failure message box, directly after the summary section and last on the page.
+const FAILURE_AFTER_SECTION = new RegExp(
+  `<\\/section><div role="alert"[^>]*>(?:(?!<\\/?div)[\\s\\S])*${NOT_AVAILABLE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:(?!<\\/?div)[\\s\\S])*<\\/div><\\/div>`,
+);
 const SUMMARY_TEXT = 'The council approved the budget.';
 
 // A Complete document as the API returns it.
@@ -181,11 +187,11 @@ describe('Open on CivicClerk link on the detail page (SRS-207.4)', () => {
     expect(markup.split('<iframe').length - 1).toBe(1);
   });
 
-  it('keeps "The PDF is not available." directly after the summary section when there is no PDF link', () => {
+  it('keeps the PDF load failure message (SRS-218.1) directly after the summary section when there is no PDF link', () => {
     const markup = renderLoaded({ ...COMPLETE_DOCUMENT, pdf_url: null });
 
     expect(linkNamed(markup, LINK_TEXT)!.href).toBe(CIVICCLERK_URL);
-    expect(markup).toContain(`</section><p class="text-fg-muted">${NOT_AVAILABLE}</p>`);
+    expect(markup).toMatch(FAILURE_AFTER_SECTION);
     expect(markup).not.toContain('<iframe');
   });
 });

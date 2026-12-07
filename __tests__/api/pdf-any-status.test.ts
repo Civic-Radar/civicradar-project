@@ -77,7 +77,13 @@ import DocumentDetailPage from '../../app/(app)/documents/[id]/page';
 const CONSOLE_METHODS = ['log', 'error', 'warn', 'info', 'debug'] as const;
 
 const STORAGE_PATH = '1/1168.pdf';
-const NOT_AVAILABLE = 'The PDF is not available.';
+// SRS-218.1: the PDF load failure message replaced "The PDF is not available.".
+// This is the text as rendered, with the apostrophe escaped.
+const NOT_AVAILABLE = 'This document&#x27;s file could not be loaded. The problem is with the file, not your connection.';
+// The failure message box, directly after the summary section and last on the page.
+const FAILURE_AFTER_SECTION = new RegExp(
+  `<\\/section><div role="alert"[^>]*>(?:(?!<\\/?div)[\\s\\S])*${NOT_AVAILABLE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:(?!<\\/?div)[\\s\\S])*<\\/div><\\/div>`,
+);
 const PENDING_MESSAGE = 'Summary pending';
 const FAILED_MESSAGE = 'A summary could not be generated for this document. You can still read the original PDF below.';
 const SUMMARY_TEXT = 'The council approved the budget.';
@@ -283,13 +289,13 @@ describe('Document detail page PDF for any summary status (SRS-211.1)', () => {
     expect(markup).not.toContain(NOT_AVAILABLE);
   });
 
-  it.each(STATUSES)('shows "The PDF is not available." after the summary section of a %s document with no stored PDF', (status) => {
+  it.each(STATUSES)('shows the PDF load failure message (SRS-218.1) after the summary section of a %s document with no stored PDF', (status) => {
     const markup = renderLoaded(loadedDocument(status, null));
 
     expect(iframesIn(markup)).toEqual([]);
     expect(summarySection(markup)).toContain(SECTION_CONTENT[status]);
     expect(markup).toMatch(
-      new RegExp(`<\\/section><p class="text-fg-muted">${escapeRegExp(NOT_AVAILABLE)}<\\/p><\\/div>`),
+      FAILURE_AFTER_SECTION,
     );
   });
 });
