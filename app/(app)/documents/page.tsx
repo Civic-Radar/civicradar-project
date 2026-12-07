@@ -10,6 +10,7 @@ import SignedOutNotice from '../../components/ui/SignedOutNotice';
 import { meetingDateLabel } from '../../../lib/documentDates';
 import { retrievedAgo } from '../../../lib/retrievalTime';
 import { ALL_TOWNS_EMPTY_MESSAGE, EMPTY_LIST_MESSAGE, NO_RESULTS_MESSAGE, SETUP_LINK_HREF, SETUP_LINK_TEXT, SETUP_MESSAGE } from './documentsMessages';
+import { documentCountText } from './documentCount';
 import { documentsMatchingTitle } from './documentsMatchingTitle';
 import { documentsOfType } from './documentsOfType';
 import ScopeControl from './ScopeControl';
@@ -124,7 +125,8 @@ export default function DocumentsPage() {
           </div>
 
           <div className="mt-6 flex flex-wrap items-center justify-between gap-2 text-sm text-fg-muted">
-            <p>{documents.length} {documents.length === 1 ? 'document' : 'documents'}</p>
+            {/* SRS-219.1 and SRS-219.2: "Showing M of N documents" while a title search is active. */}
+            <p>{documentCountText(documents.length, state.documents.length, titleSearch.submittedTerm !== '')}</p>
             {/* GET /api/documents lists the documents by meeting date, newest first (SRS-209.1), and the page keeps that order.
                 With All towns the order runs across every town, with no grouping or headings by town (SRS-213.3). */}
             <p className="flex items-center gap-2">
