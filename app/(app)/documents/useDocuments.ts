@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { DocumentScope } from './ScopeControl';
 
 // Fields returned by GET /api/documents (SRS-201.1, town_name SRS-212.1,
 // summary_status SRS-210.3, document_type and meeting_start_at for the entry's details line,
@@ -23,20 +24,26 @@ export type DocumentsState =
   // followsTowns is false when the user follows no town (SRS-201.3).
   | { status: 'loaded'; documents: DocumentListEntry[]; followsTowns: boolean };
 
-// Loads the documents from the signed-in user's followed towns for the Documents page.
-// The API's error text is never shown.
-export function useDocuments(): DocumentsState {
+// The API address for a scope: the followed towns, or every supported town (SRS-213.2).
+export function documentsUrl(scope: DocumentScope): string {
+  return scope === 'all' ? '/api/documents?scope=all' : '/api/documents';
+}
+
+// Loads the documents in the selected scope for the Documents page, again each
+// time the scope changes. The API's error text is never shown.
+export function useDocuments(scope: DocumentScope = 'followed'): DocumentsState {
   const [state, setState] = useState<DocumentsState>({ status: 'loading' });
 
   useEffect(() => {
-    // Ignores a late response after the page unmounts.
+    // Ignores a late response after the scope changes or the page unmounts.
     let ignore = false;
     const token = localStorage.getItem('access_token');
     if (!token) { setState({ status: 'signedOut' }); return; }
+    setState({ status: 'loading' });
 
     async function load() {
       try {
-        const res = await fetch('/api/documents', {
+        const res = await fetch(documentsUrl(scope), {
           headers: { Authorization: `Bearer ${token}` },
           cache: 'no-store',
         });
@@ -55,7 +62,7 @@ export function useDocuments(): DocumentsState {
     }
     load();
     return () => { ignore = true; };
-  }, []);
+  }, [scope]);
 
   return state;
 }

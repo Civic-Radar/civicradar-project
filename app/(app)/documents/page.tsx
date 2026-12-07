@@ -9,7 +9,7 @@ import Badge from '../../components/ui/Badge';
 import SignedOutNotice from '../../components/ui/SignedOutNotice';
 import { meetingDateLabel } from '../../../lib/documentDates';
 import { retrievedAgo } from '../../../lib/retrievalTime';
-import { EMPTY_LIST_MESSAGE, NO_RESULTS_MESSAGE, SETUP_LINK_HREF, SETUP_LINK_TEXT, SETUP_MESSAGE } from './documentsMessages';
+import { ALL_TOWNS_EMPTY_MESSAGE, EMPTY_LIST_MESSAGE, NO_RESULTS_MESSAGE, SETUP_LINK_HREF, SETUP_LINK_TEXT, SETUP_MESSAGE } from './documentsMessages';
 import { documentsMatchingTitle } from './documentsMatchingTitle';
 import { documentsOfType } from './documentsOfType';
 import ScopeControl from './ScopeControl';
@@ -44,19 +44,20 @@ function StatusPill({ status }: { status: DocumentListEntry['summary_status'] })
   );
 }
 
-// Documents page (SRS-201.1). Lists the documents from the user's followed towns, in the API's order.
+// Documents page (SRS-201.1). Lists the documents from the user's followed towns, or from
+// every supported town with All towns (SRS-213.2), in one list in the API's order.
 export default function DocumentsPage() {
-  const state = useDocuments();
-  // SRS-213.1: which towns the list covers.
+  // SRS-213.1: which towns the list covers. The list loads again when it changes (SRS-213.2).
   const { scope, setScope } = useDocumentScope();
+  const state = useDocuments(scope);
   // Empty means All documents.
   const [selectedType, setSelectedType] = useState('');
   // The title search (SRS-216.1, SRS-216.2, clearing it SRS-216.4).
   const titleSearch = useTitleSearch();
 
-  // The loaded documents are exactly the current scope (the followed towns), so the
-  // title search never lists a document from another town (SRS-216.2). The type
-  // filter applies together with it.
+  // The loaded documents are exactly the current scope (the followed towns, or every
+  // supported town with All towns, SRS-213.2), so the title search never lists a
+  // document from outside it (SRS-216.2). The type filter applies together with it.
   const documents =
     state.status === 'loaded'
       ? documentsMatchingTitle(documentsOfType(state.documents, selectedType), titleSearch.submittedTerm)
@@ -82,8 +83,9 @@ export default function DocumentsPage() {
         <SignedOutNotice className="mt-8" message="You must be logged in to view your documents." />
       ) : state.status === 'loadFailed' ? (
         <Alert tone="error" role="alert" className="mt-8">Your documents could not be loaded. Please try again.</Alert>
-      ) : !state.followsTowns ? (
+      ) : scope === 'followed' && !state.followsTowns ? (
         // No type filter, count or list entries with the setup message (SRS-201.3).
+        // It belongs to the Towns I follow scope; All towns lists every town (SRS-213.2).
         <section
           aria-labelledby="documents-setup-message"
           className="mt-8 flex flex-col items-center gap-3 rounded-xl border border-line bg-card px-6 py-12 text-center"
@@ -131,10 +133,11 @@ export default function DocumentsPage() {
           </div>
 
           {/* SRS-201.2: the followed towns have no documents at all, so the message replaces the list.
-              A type filter that matches nothing is not this case: the scope still has documents. */}
+              A type filter that matches nothing is not this case: the scope still has documents.
+              With All towns, the message names every town instead. */}
           {state.documents.length === 0 ? (
             <p className="mt-3 rounded-xl border border-line bg-card px-6 py-12 text-center font-semibold text-fg">
-              {EMPTY_LIST_MESSAGE}
+              {scope === 'all' ? ALL_TOWNS_EMPTY_MESSAGE : EMPTY_LIST_MESSAGE}
             </p>
           ) : null}
 
