@@ -10,7 +10,8 @@ type TownRow = { town_id: number; name: string | null; meeting_time_zone: string
 
 // Lists the documents from the signed-in resident's followed towns (SRS-201.1),
 // or with ?scope=all from every supported town (SRS-213.2), sorted by meeting
-// date, newest first (SRS-209.1). The database returns them newest
+// date, newest first (SRS-209.1), across all the towns at once (SRS-213.3).
+// The database returns them newest
 // retrieved_at first, then newest document_id, and that order is kept for
 // documents whose meetings start at the same time.
 export async function GET(request: Request) {
