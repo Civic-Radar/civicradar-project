@@ -68,14 +68,25 @@ describe('SRS-310.4: a signed-out session cannot read saved extractions', () => 
     expect((await listExtractions(withToken('http://localhost/api/extractions?saved=1', 'session-2'))).status).toBe(200);
   });
 
-  it('signing out with no session is fine and ends nothing', async () => {
+  it('a request with no token is refused with 401 and ends nothing', async () => {
     const res = await logout(new Request('http://localhost/api/auth/logout', { method: 'POST' }));
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(401);
     expect(signOut).not.toHaveBeenCalled();
   });
 
-  it('signing out an already expired session is fine', async () => {
-    expect((await logout(withToken('http://localhost/api/auth/logout', 'expired-token', 'POST'))).status).toBe(200);
+  it('a request with a malformed Authorization header is refused with 401', async () => {
+    const res = await logout(new Request('http://localhost/api/auth/logout', { method: 'POST', headers: { Authorization: 'session-1' } }));
+    expect(res.status).toBe(401);
+    expect(signOut).not.toHaveBeenCalled();
+  });
+
+  it('an expired or already ended session is refused with 401', async () => {
+    expect((await logout(withToken('http://localhost/api/auth/logout', 'expired-token', 'POST'))).status).toBe(401);
+  });
+
+  it('the page still forgets the token when the server refuses it', async () => {
+    const ok = await endServerSession('expired-token', async () => new Response('{}', { status: 401 }));
+    expect(ok).toBe(false);
   });
 
   it('reports a server error without its details', async () => {

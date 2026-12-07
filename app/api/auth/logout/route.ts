@@ -8,8 +8,10 @@
 // token stops working at once instead of at its expiry time (about an hour).
 //
 // Only this session ends ('local'): the user stays signed in on other devices.
-// Always answers 200 when there is nothing left to end, so logging out never
-// gets stuck: the page forgets the token either way.
+//
+// Like every route, it needs a valid token: none, or one that is expired or
+// already ended, answers 401. Logging out still never gets stuck, because the
+// page forgets the token whatever this answers (lib/signOut.ts).
 import { getSupabaseClient } from '../../../../lib/supabase';
 
 function getToken(request: Request): string | null {
@@ -19,17 +21,16 @@ function getToken(request: Request): string | null {
 
 export async function POST(request: Request) {
   const token = getToken(request);
-  // No token: the browser had no session, so there is nothing to end.
-  if (!token) return Response.json({ signedOut: true }, { status: 200 });
+  if (!token) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
   const supabase = getSupabaseClient();
   if (!supabase) return Response.json({ error: 'Supabase credentials are not configured.' }, { status: 500 });
 
   const { error } = await supabase.auth.admin.signOut(token, 'local');
   if (error) {
-    // An expired or already ended session cannot be used anyway.
+    // An expired, invalid or already ended session.
     if (error.status === 401 || error.status === 403 || error.status === 404) {
-      return Response.json({ signedOut: true }, { status: 200 });
+      return Response.json({ error: 'Invalid or expired token.' }, { status: 401 });
     }
     return Response.json({ error: 'The session could not be ended.' }, { status: 500 });
   }
