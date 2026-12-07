@@ -6,11 +6,17 @@ export const dynamic = 'force-dynamic';
 
 const LOAD_ERROR = 'Documents could not be loaded. Please try again.';
 
+type TownRow = { town_id: number; name: string | null; meeting_time_zone: string | null };
+
 // Lists the documents from the signed-in resident's followed towns (SRS-201.1),
-// sorted by meeting date, newest first (SRS-209.1). The database returns them
-// newest retrieved_at first, then newest document_id, and that order is kept
-// for documents whose meetings start at the same time.
+// or with ?scope=all from every supported town (SRS-213.2), sorted by meeting
+// date, newest first (SRS-209.1). The database returns them newest
+// retrieved_at first, then newest document_id, and that order is kept for
+// documents whose meetings start at the same time.
 export async function GET(request: Request) {
+  // Any other scope value lists the followed towns, the page's default.
+  const allTowns = new URL(request.url).searchParams.get('scope') === 'all';
+
   const token = getToken(request);
   if (!token) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
@@ -27,8 +33,25 @@ export async function GET(request: Request) {
 
   // follows_towns tells the page whether the user follows any town, so it can
   // show the setup message (SRS-201.3) rather than an empty list.
-  const townIds = ((follows ?? []) as { town_id: number }[]).map((row) => row.town_id);
-  if (townIds.length === 0) return Response.json({ documents: [], follows_towns: false }, { status: 200 });
+  const followedTownIds = ((follows ?? []) as { town_id: number }[]).map((row) => row.town_id);
+  const followsTowns = followedTownIds.length > 0;
+  if (!allTowns && !followsTowns) return Response.json({ documents: [], follows_towns: false }, { status: 200 });
+
+  // SRS-213.2: All towns is every supported town, the catalog entries still
+  // shown in selection lists, whether or not the user follows it.
+  let townIds = followedTownIds;
+  let townRows: TownRow[] | null = null;
+  if (allTowns) {
+    const { data: supported, error: supportedError } = await supabase!
+      .from('towns')
+      .select('town_id, name, meeting_time_zone')
+      .is('removed_at', null);
+
+    if (supportedError) return Response.json({ error: LOAD_ERROR }, { status: 500 });
+    townRows = (supported ?? []) as TownRow[];
+    townIds = townRows.map((row) => row.town_id);
+    if (townIds.length === 0) return Response.json({ documents: [], follows_towns: followsTowns }, { status: 200 });
+  }
 
   const { data: documents, error } = await supabase!
     .from('documents')
@@ -41,15 +64,17 @@ export async function GET(request: Request) {
 
   // Each entry's town name for its tag (SRS-212.1) and the town's meeting time
   // zone, so the page shows the meeting date in the town's zone (SRS-202.2).
-  // documents has no foreign key to towns, so no embed.
-  const { data: towns, error: townsError } = await supabase!
-    .from('towns')
-    .select('town_id, name, meeting_time_zone')
-    .in('town_id', townIds);
+  // documents has no foreign key to towns, so no embed. All towns already read them.
+  if (!townRows) {
+    const { data: towns, error: townsError } = await supabase!
+      .from('towns')
+      .select('town_id, name, meeting_time_zone')
+      .in('town_id', townIds);
 
-  if (townsError) return Response.json({ error: LOAD_ERROR }, { status: 500 });
+    if (townsError) return Response.json({ error: LOAD_ERROR }, { status: 500 });
+    townRows = (towns ?? []) as TownRow[];
+  }
 
-  const townRows = (towns ?? []) as { town_id: number; name: string | null; meeting_time_zone: string | null }[];
   const townNames = new Map(townRows.map((row) => [row.town_id, row.name]));
   const townZones = new Map(townRows.map((row) => [row.town_id, row.meeting_time_zone]));
 
@@ -77,5 +102,5 @@ export async function GET(request: Request) {
     meeting_time_zone: townZones.get(row.town_id) ?? null,
   }));
 
-  return Response.json({ documents: newestMeetingFirst(entries), follows_towns: true }, { status: 200 });
+  return Response.json({ documents: newestMeetingFirst(entries), follows_towns: followsTowns }, { status: 200 });
 }
