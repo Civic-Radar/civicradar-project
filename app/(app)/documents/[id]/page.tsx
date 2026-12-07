@@ -60,8 +60,9 @@ export default function DocumentDetailPage({ params }: { params: { id: string } 
             />
 
             {/* SRS-203.2 / SRS-205.1: the PDF stays inside the page, directly after the summary.
-                SRS-218.1: the failure message takes its place when the stored PDF cannot be loaded. */}
-            <PdfViewer pdfUrl={state.document.pdf_url} />
+                SRS-218.1: the failure message takes its place when the stored PDF cannot be loaded,
+                with an Open on CivicClerk link (SRS-218.2). */}
+            <PdfViewer pdfUrl={state.document.pdf_url} sourceUrl={state.document.source_url} />
           </div>
         )}
       </div>

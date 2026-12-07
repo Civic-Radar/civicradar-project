@@ -136,8 +136,12 @@ describe('Document detail page View source PDF link (SRS-207.1)', () => {
 
     expect(summarySection(markup)).toContain(`<p>${SUMMARY_TEXT}</p>`);
     expect(markup).not.toContain(LINK_TEXT);
-    // Only the Open on CivicClerk link (SRS-207.4) remains.
-    expect(linksIn(markup)).toEqual([SOURCE_PAGE_LINK]);
+    // Only the Open on CivicClerk link (SRS-207.4) remains, and the PDF load
+    // failure message's own Open on CivicClerk link to the same page (SRS-218.2).
+    const links = linksIn(markup);
+    expect(links).toHaveLength(2);
+    expect(links[0]).toBe(SOURCE_PAGE_LINK);
+    expect(links[1]).toMatch(new RegExp(`^<a href="${SOURCE_URL.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"[^>]*>Open on CivicClerk</a>$`));
   });
 
   it('keeps the PDF viewer directly after the summary section', () => {
