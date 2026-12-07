@@ -12,7 +12,9 @@ import { retrievedAgo } from '../../../lib/retrievalTime';
 import { EMPTY_LIST_MESSAGE, NO_RESULTS_MESSAGE, SETUP_LINK_HREF, SETUP_LINK_TEXT, SETUP_MESSAGE } from './documentsMessages';
 import { documentsMatchingTitle } from './documentsMatchingTitle';
 import { documentsOfType } from './documentsOfType';
+import ScopeControl from './ScopeControl';
 import TitleSearch from './TitleSearch';
+import { useDocumentScope } from './useDocumentScope';
 import { useDocuments, type DocumentListEntry } from './useDocuments';
 import { useTitleSearch } from './useTitleSearch';
 
@@ -45,6 +47,8 @@ function StatusPill({ status }: { status: DocumentListEntry['summary_status'] })
 // Documents page (SRS-201.1). Lists the documents from the user's followed towns, in the API's order.
 export default function DocumentsPage() {
   const state = useDocuments();
+  // SRS-213.1: which towns the list covers.
+  const { scope, setScope } = useDocumentScope();
   // Empty means All documents.
   const [selectedType, setSelectedType] = useState('');
   // The title search (SRS-216.1, SRS-216.2, clearing it SRS-216.4).
@@ -63,6 +67,14 @@ export default function DocumentsPage() {
       <p className="mb-3 text-xs font-semibold uppercase tracking-[0.17em] text-accent">The public record</p>
       <h1 className="font-display text-4xl font-normal leading-tight tracking-tight sm:text-5xl">Documents</h1>
       <p className="mt-3 text-sm text-fg-muted">A little more context for the decisions happening around you.</p>
+
+      {/* SRS-213.1: the scope control shows for every signed-in user, including one who
+          follows zero towns, so it sits above the setup message and the list. */}
+      {state.status !== 'signedOut' ? (
+        <div className="mt-8">
+          <ScopeControl scope={scope} onScopeChange={setScope} />
+        </div>
+      ) : null}
 
       {state.status === 'loading' ? (
         <LeafLoader className="mt-8" />

@@ -101,12 +101,14 @@ describe('Documents page header', () => {
     expect(markup).toContain('A little more context for the decisions happening around you.');
   });
 
-  it('has no Towns I follow or All towns tabs', () => {
+  it('has the Towns I follow and All towns scope control as radio buttons, not tab buttons', () => {
     const markup = render([entry({ document_id: 1 })]);
 
-    expect(markup).not.toContain('Towns I follow');
-    expect(markup).not.toContain('All towns');
-    // The only button is the title search's Search button (SRS-216.1), not a scope tab.
+    // SRS-213.1: the scope control (scope-control-display.test.ts covers it in full).
+    expect(markup).toContain('Towns I follow');
+    expect(markup).toContain('All towns');
+    expect(Array.from(markup.matchAll(/type="radio"/g))).toHaveLength(2);
+    // The only button is the title search's Search button (SRS-216.1).
     expect(count(markup, 'button')).toBe(1);
     expect(markup).toMatch(/<button type="submit"[^>]*>Search<\/button>/);
   });
