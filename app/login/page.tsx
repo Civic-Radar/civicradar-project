@@ -48,7 +48,7 @@ export default function LoginPage() {
   }
 
   return (
-    <AuthCard title="Welcome back" subtitle="Sign in to see your dashboard and meeting alerts.">
+    <AuthCard title="Welcome back" subtitle="Sign in to see your dashboard and meeting alerts." story="play">
       <form onSubmit={handleSubmit} className="mt-7 space-y-5">
         <label className="flex flex-col gap-2 text-sm font-semibold text-fg-soft">
           Email
