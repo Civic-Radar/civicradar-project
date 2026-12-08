@@ -22,6 +22,8 @@ import {
 } from "lucide-react";
 import { useIsAdministrator } from "../admin/retrieval/useIsAdministrator";
 import SidebarBranch from "./art/SidebarBranch";
+import { AlertsBell, useAlertNotifications } from "./AlertNotifications";
+import { badgeText } from "../../lib/alerts";
 import { endServerSession } from "../../lib/signOut";
 
 // `also` lists other pages that belong to the same item, so it stays highlighted
@@ -45,12 +47,15 @@ const navigation: { name: string; href: string; icon: typeof Users; also?: strin
 
 function NavLinks({ pathname, onNavigate }: { pathname: string; onNavigate?: () => void }) {
   const isAdministrator = useIsAdministrator();
+  // SRS-405.7: the Alerts item shows how many alerts are unseen.
+  const alertBadge = badgeText(useAlertNotifications()?.summary.count ?? 0);
 
   return (
     <ul className="space-y-1">
       {navigation.filter((item) => !item.adminOnly || isAdministrator === true).map((item) => {
         const Icon = item.icon;
         const isActive = [item.href, ...(item.also ?? [])].some((href) => pathname === href || pathname.startsWith(href + "/"));
+        const badge = item.href === "/alerts" ? alertBadge : null;
 
         return (
           <li key={item.name}>
@@ -64,7 +69,13 @@ function NavLinks({ pathname, onNavigate }: { pathname: string; onNavigate?: () 
             >
               <Icon className="h-5 w-5 shrink-0" strokeWidth={1.7} aria-hidden="true" />
               <span>{item.name}</span>
-              {isActive ? <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-lime" aria-hidden="true" /> : null}
+              {badge ? (
+                <span className="ml-auto text-xs font-bold text-lime">
+                  {badge}
+                  <span className="sr-only"> new</span>
+                </span>
+              ) : null}
+              {isActive && !badge ? <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-lime" aria-hidden="true" /> : null}
             </Link>
           </li>
         );
@@ -184,17 +195,21 @@ export default function Sidebar() {
       {/* Small screens: top bar with a menu button. */}
       <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-line bg-sidebar px-4 text-on-dark md:hidden">
         <Brand />
-        <button
-          ref={menuButtonRef}
-          type="button"
-          onClick={() => setOpen(true)}
-          aria-expanded={open}
-          aria-controls="mobile-navigation"
-          aria-label="Open navigation menu"
-          className="flex h-11 w-11 items-center justify-center rounded-full text-sidebar-muted transition-colors hover:bg-sidebar-active hover:text-on-dark"
-        >
-          <Menu className="h-6 w-6" aria-hidden="true" />
-        </button>
+        <div className="flex items-center gap-1">
+          {/* SRS-405.7: the bell sits next to the menu button on phones. */}
+          <AlertsBell tone="dark" />
+          <button
+            ref={menuButtonRef}
+            type="button"
+            onClick={() => setOpen(true)}
+            aria-expanded={open}
+            aria-controls="mobile-navigation"
+            aria-label="Open navigation menu"
+            className="flex h-11 w-11 items-center justify-center rounded-full text-sidebar-muted transition-colors hover:bg-sidebar-active hover:text-on-dark"
+          >
+            <Menu className="h-6 w-6" aria-hidden="true" />
+          </button>
+        </div>
       </header>
 
       {/* Small screens: slide-out panel. */}
