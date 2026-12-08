@@ -10,6 +10,7 @@ import {
   ExternalLink,
   FileText,
   Globe,
+  History,
   Leaf,
   MapPin,
   SlidersHorizontal,
@@ -435,6 +436,15 @@ function MeetingOverview({ meeting, documents, agendaItems, followedTownIds, mat
               </div>
             ) : null}
           </dl>
+
+          {/* SRS-503.1: the history link opens this meeting's update history. */}
+          <Link
+            href={`/meetings/${meeting.meeting_id}/history`}
+            className="mt-3 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-accent hover:underline"
+          >
+            <History className="h-4 w-4" aria-hidden="true" />
+            View update history
+          </Link>
 
           {meeting.provides_agenda_items ? (
             <section aria-labelledby="agenda-heading">
