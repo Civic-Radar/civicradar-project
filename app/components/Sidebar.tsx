@@ -32,6 +32,8 @@ const navigation: { name: string; href: string; icon: typeof Users; also?: strin
   { name: "Meetings", href: "/meetings", icon: CalendarDays },
   { name: "Documents", href: "/documents", icon: FileText },
   { name: "Contacts", href: "/extract", icon: Users, also: ["/extractions", "/officials"] },
+  // SRS-510.1 / SRS-510.2: the Officials control opens the officials directory (SRS-504.1).
+  { name: "Officials", href: "/directory", icon: Landmark },
   { name: "Search", href: "/search", icon: Search },
   { name: "Alerts", href: "/alerts", icon: Bell },
   { name: "Preferences", href: "/preferences", icon: Settings },
