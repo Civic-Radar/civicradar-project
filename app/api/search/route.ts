@@ -155,14 +155,14 @@ export async function GET(request: Request) {
     });
   }
 
-  // The official information page (SRS-505) is not built yet, so officials open the Officials page.
   for (const row of (officials.data ?? []) as OfficialRow[]) {
     results.push({
       type: 'Official',
       key: `official-${row.official_id}`,
       title: row.full_name,
       detail: [row.title, row.role].filter(Boolean).join(' · ') || null,
-      href: '/officials',
+      // SRS-507.2 / SRS-504.2: an Official result opens that official's information page (#522).
+      href: `/directory/${row.official_id}`,
       score: termScore([row.full_name, row.title, row.role], terms),
     });
   }

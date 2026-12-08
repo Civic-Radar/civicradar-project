@@ -157,7 +157,7 @@ describe('Search results display and selection (SRS-507.1, SRS-507.2)', () => {
     expect(hrefs['meeting-1192']).toBe('/meetings/1192');
     expect(hrefs['document-7']).toBe('/documents/7');
     expect(hrefs['agenda-item-3']).toBe('/meetings/1192');
-    expect(hrefs['official-5']).toBe('/officials');
+    expect(hrefs['official-5']).toBe('/directory/5');
   });
 
   it("shows the meeting's town and local date", async () => {
