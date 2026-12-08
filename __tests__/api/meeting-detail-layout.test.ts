@@ -375,13 +375,20 @@ describe('Meeting details documents', () => {
   it('lists the documents as before: type badge, title link and Open document', () => {
     const markup = render({ documents: DOCUMENTS });
 
-    expect(anchors(markup).filter((a) => a.href.startsWith('/documents/'))).toEqual([
+    expect(anchors(markup).filter((a) => a.href.startsWith('/documents/') && !['Open document', 'View the official agenda'].includes(a.text))).toEqual([
       expect.objectContaining({ href: '/documents/7', text: 'Agenda' }),
       expect.objectContaining({ href: '/documents/8', text: 'Agenda Packet' }),
     ]);
-    expect(anchors(markup).filter((a) => a.text === 'Open document').map((a) => a.href)).toEqual(['https://example.com/agenda.pdf']);
-    expect(textOf(markup)).toContain(NOT_PROVIDED);
     expect(markup).not.toContain(NO_DOCUMENTS);
+  });
+
+  // Defect #560: every document's "Open document" opens that document's own page
+  // (which shows the PDF), never the stored source_url (the meeting's CivicClerk event page).
+  it('opens each document on its own page, not the CivicClerk event page (#560)', () => {
+    const markup = render({ documents: DOCUMENTS });
+
+    expect(anchors(markup).filter((a) => a.text === 'Open document').map((a) => a.href)).toEqual(['/documents/7', '/documents/8']);
+    expect(markup).not.toContain('https://example.com/agenda.pdf');
   });
 
   it('says 1 document for one document', () => {
