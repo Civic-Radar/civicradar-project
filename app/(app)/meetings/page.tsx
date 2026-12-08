@@ -83,7 +83,7 @@ function MeetingRow({ meeting, townName, timeZone }: { meeting: Meeting; townNam
     <li className="[contain-intrinsic-size:auto_104px] [content-visibility:auto]">
       <Link
         href={`/meetings/${meeting.meeting_id}`}
-        className="flex items-start gap-4 p-4 transition-colors hover:bg-raised focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent md:items-center md:gap-6 md:px-6 md:py-5"
+        className="flex items-start gap-4 p-4 transition-colors hover:bg-raised focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent md:px-6 md:py-5 lg:items-center xl:gap-6"
       >
         <div
           className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-md bg-accent-wash text-accent-strong"
@@ -97,8 +97,8 @@ function MeetingRow({ meeting, townName, timeZone }: { meeting: Meeting; townNam
           ) : null}
         </div>
 
-        <div className="flex min-w-0 flex-1 flex-col gap-3 md:flex-row md:items-center md:gap-6">
-          <div className="min-w-0 md:flex-1">
+        <div className="flex min-w-0 flex-1 flex-col gap-3 lg:flex-row lg:items-center lg:gap-4 xl:gap-6">
+          <div className="min-w-0 lg:flex-1">
             <p className="break-words font-semibold text-fg">
               <TextOrNotProvided value={meeting.title} />
             </p>
@@ -108,7 +108,7 @@ function MeetingRow({ meeting, townName, timeZone }: { meeting: Meeting; townNam
             </p>
           </div>
 
-          <div className="text-sm md:w-48 md:shrink-0">
+          <div className="text-sm lg:w-40 lg:shrink-0 xl:w-48">
             {start ? (
               <>
                 <p className="flex items-center gap-2 font-medium text-fg">
@@ -125,7 +125,7 @@ function MeetingRow({ meeting, townName, timeZone }: { meeting: Meeting; townNam
             )}
           </div>
 
-          <div className="md:w-36 md:shrink-0">
+          <div className="lg:w-32 lg:shrink-0 xl:w-36">
             <Badge tone={documentCount > 0 ? 'success' : 'neutral'}>
               <FileText className="h-3.5 w-3.5" aria-hidden="true" />
               {plural(documentCount, 'document')}
@@ -133,7 +133,7 @@ function MeetingRow({ meeting, townName, timeZone }: { meeting: Meeting; townNam
           </div>
         </div>
 
-        <ArrowRight className="hidden h-5 w-5 shrink-0 text-accent md:block" aria-hidden="true" />
+        <ArrowRight className="hidden h-5 w-5 shrink-0 text-accent lg:block" aria-hidden="true" />
       </Link>
     </li>
   );
@@ -159,11 +159,15 @@ const MeetingTable = memo(function MeetingTable({
         </div>
       ) : (
         <>
-          <div className="hidden items-center gap-6 border-b border-line bg-raised px-6 py-4 text-sm text-fg-muted md:flex">
+          {/* The column layout starts at lg, not md: from md the sidebar takes 240px, and the
+              fixed Date & time and Materials columns left the Meeting column almost no width
+              (titles one letter per line). Below lg each row stacks instead. The two fixed
+              columns are narrower until xl, so the Meeting column keeps room at lg. */}
+          <div className="hidden items-center gap-4 border-b border-line bg-raised px-6 py-4 text-sm text-fg-muted lg:flex xl:gap-6">
             <span className="w-14 shrink-0" aria-hidden="true" />
-            <span className="flex-1">Meeting</span>
-            <span className="w-48 shrink-0">Date &amp; time</span>
-            <span className="w-36 shrink-0">Materials</span>
+            <span className="min-w-0 flex-1">Meeting</span>
+            <span className="w-40 shrink-0 xl:w-48">Date &amp; time</span>
+            <span className="w-32 shrink-0 xl:w-36">Materials</span>
             <span className="w-5 shrink-0" aria-hidden="true" />
           </div>
           <ul className="divide-y divide-line">
