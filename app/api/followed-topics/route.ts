@@ -1,12 +1,13 @@
 import { getSupabaseClient } from '../../../lib/supabase';
 
 // SRS-101.4: save and load the topics a resident follows.
+// SRS-101.6: each topic comes with its description, shown under its name.
 // SRS-104.5: read the catalog from the database on every request, so a saved catalog change
 // shows in this selection list right away, without a redeployment.
 export const dynamic = 'force-dynamic';
 
 type SupabaseClient = NonNullable<ReturnType<typeof getSupabaseClient>>;
-type Topic = { topic_id: number; name: string };
+type Topic = { topic_id: number; name: string; description: string | null };
 
 const LOAD_ERROR = 'Your followed topics could not be loaded. Please try again.';
 const SAVE_ERROR = 'Your followed topics could not be saved. Please try again.';
@@ -27,10 +28,12 @@ async function getAuthenticatedUser(token: string) {
 async function getCatalogTopics(supabase: SupabaseClient): Promise<Topic[] | null> {
   const { data, error } = await supabase
     .from('topics')
-    .select('topic_id, name')
+    .select('topic_id, name, description')
     .is('removed_at', null)
     .order('topic_id');
-  return error ? null : ((data ?? []) as Topic[]);
+  if (error) return null;
+  // A topic without a description shows only its name.
+  return ((data ?? []) as Topic[]).map((topic) => ({ ...topic, description: topic.description?.trim() || null }));
 }
 
 async function getFollowedTopicIds(supabase: SupabaseClient, userId: string): Promise<Set<number> | null> {
