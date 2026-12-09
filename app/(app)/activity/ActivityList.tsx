@@ -1,12 +1,14 @@
 // SRS-105.1, KJ, Activity history display
 // SRS-105.2, KJ, Activity type label
+// SRS-105.3, KJ, Activity timestamp
 // The account's activity records, newest first, one row per record, each labeled with
-// its kind of activity.
+// its kind of activity and showing the date and time it happened.
 
-import type { ActivityRecord } from '../../../lib/activity';
+import { formatActivityTime, type ActivityRecord } from '../../../lib/activity';
 import ActivityLabel from './ActivityLabel';
 
-export default function ActivityList({ activities }: { activities: ActivityRecord[] }) {
+// timeZone is only given by the tests; on the page each viewer sees their own local time.
+export default function ActivityList({ activities, timeZone }: { activities: ActivityRecord[]; timeZone?: string }) {
   if (activities.length === 0) {
     return <p className="text-sm text-fg-muted">No activity yet.</p>;
   }
@@ -20,7 +22,7 @@ export default function ActivityList({ activities }: { activities: ActivityRecor
         >
           <ActivityLabel type={activity.activity_type} />
           <time dateTime={activity.occurred_at} className="text-fg-muted">
-            {new Date(activity.occurred_at).toLocaleString()}
+            {formatActivityTime(activity.occurred_at, timeZone)}
           </time>
         </li>
       ))}
