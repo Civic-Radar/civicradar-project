@@ -1,0 +1,64 @@
+import { getAuthenticatedUser, getToken } from '../../../../lib/residentAuth';
+import { LOAD_ERROR, getMembership } from '../../../../lib/organizations';
+import {
+  SHARED_LOAD_ERROR,
+  SHARED_SAVE_ERROR,
+  SHARED_UNAVAILABLE_ERROR,
+  getSharedFollows,
+  parseIds,
+  saveSharedFollows,
+} from '../../../../lib/sharedFollows';
+
+// SRS-103.4: the organization's shared settings, its shared towns and topics.
+// Every member of the organization can see them.
+export const dynamic = 'force-dynamic';
+
+const NO_ORGANIZATION_ERROR = 'You are not a member of an organization.';
+
+export async function GET(request: Request) {
+  const token = getToken(request);
+  if (!token) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+
+  const { user, supabase, configError } = await getAuthenticatedUser(token);
+  if (configError) return Response.json({ error: 'Supabase credentials are not configured.' }, { status: 500 });
+  if (!user) return Response.json({ error: 'Invalid or expired token.' }, { status: 401 });
+
+  const membership = await getMembership(supabase!, user.id);
+  if (membership === undefined) return Response.json({ error: LOAD_ERROR }, { status: 500 });
+  if (membership === null) return Response.json({ error: NO_ORGANIZATION_ERROR }, { status: 404 });
+
+  const shared = await getSharedFollows(supabase!, membership.organization_id);
+  if (!shared) return Response.json({ error: SHARED_LOAD_ERROR }, { status: 500 });
+
+  return Response.json({ my_permission_level: membership.permission_level, ...shared }, { status: 200 });
+}
+
+// Replaces the shared towns and topics.
+export async function PUT(request: Request) {
+  const token = getToken(request);
+  if (!token) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+
+  const { user, supabase, configError } = await getAuthenticatedUser(token);
+  if (configError) return Response.json({ error: 'Supabase credentials are not configured.' }, { status: 500 });
+  if (!user) return Response.json({ error: 'Invalid or expired token.' }, { status: 401 });
+
+  const membership = await getMembership(supabase!, user.id);
+  if (membership === undefined) return Response.json({ error: LOAD_ERROR }, { status: 500 });
+  if (membership === null) return Response.json({ error: NO_ORGANIZATION_ERROR }, { status: 403 });
+
+  const body = await request.json().catch(() => null);
+  const townIds = parseIds(body?.town_ids);
+  const topicIds = parseIds(body?.topic_ids);
+  if (!townIds || !topicIds) {
+    return Response.json({ error: 'town_ids and topic_ids must be lists of ids.' }, { status: 400 });
+  }
+
+  const result = await saveSharedFollows(supabase!, membership.organization_id, townIds, topicIds);
+  if (result === 'unavailable') return Response.json({ error: SHARED_UNAVAILABLE_ERROR }, { status: 400 });
+  if (result === 'error') return Response.json({ error: SHARED_SAVE_ERROR }, { status: 500 });
+
+  const shared = await getSharedFollows(supabase!, membership.organization_id);
+  if (!shared) return Response.json({ error: SHARED_SAVE_ERROR }, { status: 500 });
+
+  return Response.json({ my_permission_level: membership.permission_level, ...shared }, { status: 200 });
+}
