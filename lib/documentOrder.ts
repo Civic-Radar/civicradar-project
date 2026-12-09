@@ -2,27 +2,45 @@
 // With All towns (SRS-213.3) the one sort runs over every town's entries
 // together, so the list is never grouped by town.
 //
-// Entries keep their incoming order when their meetings start at the same time
-// (the route passes them newest retrieved first), and an entry with no meeting
-// start time goes after every dated entry, so the order is always complete.
-// SRS-209.2 and SRS-209.3 own those two rules.
+// SRS-209.2: documents that share a meeting date are ordered by retrieval time,
+// newest first. Two documents share a date when their meetings fall on the same
+// calendar day in the town's time zone, even if the meetings start at different
+// times. Entries that also share a retrieval time keep their incoming order (the
+// route passes them newest retrieved first, then newest document_id).
+//
+// SRS-209.3: an entry with no usable meeting start time goes after every dated
+// entry, so the order is always complete.
 
-type Dated = { meeting_start_at: string | null };
+import { meetingDateKey } from './documentDates';
 
-function startTime(entry: Dated): number | null {
-  if (!entry.meeting_start_at) return null;
-  const time = Date.parse(entry.meeting_start_at);
+type Dated = {
+  meeting_start_at: string | null;
+  // The town's time zone, for the meeting date. Without it the fallback zone is used.
+  meeting_time_zone?: string | null;
+  // The retrieval time, for entries that share a meeting date.
+  retrieved_at?: string | null;
+};
+
+function retrievedTime(entry: Dated): number | null {
+  if (!entry.retrieved_at) return null;
+  const time = Date.parse(entry.retrieved_at);
   return Number.isNaN(time) ? null : time;
 }
 
-/** The entries sorted by meeting start, newest first; a new array, the input is not changed. */
+/** The entries sorted by meeting date, then retrieval time, newest first; a new array, the input is not changed. */
 export function newestMeetingFirst<T extends Dated>(entries: T[]): T[] {
   return entries
-    .map((entry, index) => ({ entry, index, time: startTime(entry) }))
+    .map((entry, index) => ({
+      entry,
+      index,
+      date: meetingDateKey(entry.meeting_start_at, entry.meeting_time_zone ?? null),
+      retrieved: retrievedTime(entry),
+    }))
     .sort((a, b) => {
-      if (a.time !== null && b.time !== null && a.time !== b.time) return b.time - a.time;
-      if (a.time === null && b.time !== null) return 1;
-      if (a.time !== null && b.time === null) return -1;
+      if (a.date === null && b.date !== null) return 1;
+      if (a.date !== null && b.date === null) return -1;
+      if (a.date !== null && b.date !== null && a.date !== b.date) return a.date < b.date ? 1 : -1;
+      if (a.retrieved !== null && b.retrieved !== null && a.retrieved !== b.retrieved) return b.retrieved - a.retrieved;
       return a.index - b.index;
     })
     .map(({ entry }) => entry);
