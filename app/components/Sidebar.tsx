@@ -16,6 +16,7 @@ import {
   CircleUserRound,
   RefreshCw,
   Library,
+  UserCog,
   LogOut,
   Menu,
   X,
@@ -43,6 +44,7 @@ const navigation: { name: string; href: string; icon: typeof Users; also?: strin
   { name: "Organization", href: "/organization", icon: Building2 },
   { name: "Retrieval", href: "/admin/retrieval", icon: RefreshCw, adminOnly: true },
   { name: "Catalog", href: "/admin/towns", icon: Library, adminOnly: true },
+  { name: "Accounts", href: "/accounts", icon: UserCog, adminOnly: true },
 ];
 
 function NavLinks({ pathname, onNavigate }: { pathname: string; onNavigate?: () => void }) {
