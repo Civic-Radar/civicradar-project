@@ -1,4 +1,5 @@
 import { getSupabaseClient } from '../../../lib/supabase';
+import { recordActivity } from '../../../lib/activity';
 
 // SRS-101.1: load every topic in the catalog for the topic selection section.
 // SRS-101.4: save and load the topics a resident follows.
@@ -120,6 +121,9 @@ export async function PUT(request: Request) {
   if (topicIds.length > 0) removeQuery = removeQuery.not('topic_id', 'in', `(${topicIds.join(',')})`);
   const { error: removeError } = await removeQuery;
   if (removeError) return Response.json({ error: SAVE_ERROR }, { status: 500 });
+
+  // SRS-105.1: saving the followed topics is a settings change in the activity history.
+  await recordActivity(supabase!, user.id, 'Settings change');
 
   const followedIds = await getFollowedTopicIds(supabase!, user.id);
   if (!followedIds) return Response.json({ error: SAVE_ERROR }, { status: 500 });
