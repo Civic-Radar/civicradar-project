@@ -1,6 +1,7 @@
 import { getSupabaseClient } from '../../../../lib/supabase';
 import { loginErrorMessage, unexpectedErrorMessage } from '../../../../lib/authErrors';
 import { SUSPENDED_ERROR, getUserAccountStatus } from '../../../../lib/accountStatus';
+import { recordActivity } from '../../../../lib/activity';
 
 export async function POST(request: Request) {
   try {
@@ -28,6 +29,9 @@ export async function POST(request: Request) {
     if (userId && (await getUserAccountStatus(supabase, userId)) === 'Suspended') {
       return Response.json({ error: SUSPENDED_ERROR }, { status: 403 });
     }
+
+    // SRS-105.1: the sign-in is added to the account's activity history.
+    if (userId) await recordActivity(supabase, userId, 'Sign-in');
 
     return Response.json({ session: data }, { status: 200 });
   } catch (error: unknown) {

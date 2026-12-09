@@ -11,6 +11,7 @@ import {
   hasMemberManagementPermission,
   type PermissionLevel,
 } from '../../../../../lib/organizations';
+import { recordActivity } from '../../../../../lib/activity';
 
 // SRS-103.2: an organization administrator assigns a member a new permission level.
 const SAVE_ERROR = 'The permission level could not be saved. Please try again.';
@@ -54,6 +55,9 @@ export async function PATCH(request: Request, { params }: { params: { userId: st
     .select('user_id, permission_level')
     .maybeSingle();
   if (error || !data) return Response.json({ error: SAVE_ERROR }, { status: 500 });
+
+  // SRS-105.1: the member whose permission level changed gets a permission change in their activity history.
+  if (target.permission_level !== level) await recordActivity(supabase!, target.user_id, 'Permission change');
 
   return Response.json({ member: { ...target, permission_level: level } }, { status: 200 });
 }

@@ -13,6 +13,7 @@ import {
   parseIds,
   saveSharedFollows,
 } from '../../../../lib/sharedFollows';
+import { recordActivity } from '../../../../lib/activity';
 
 // SRS-103.4: the organization's shared settings, its shared towns and topics.
 // SRS-108.1: a member with the settings permission saves them as the organization's shared follows.
@@ -66,6 +67,9 @@ export async function PUT(request: Request) {
   const result = await saveSharedFollows(supabase!, membership.organization_id, townIds, topicIds);
   if (result === 'unavailable') return Response.json({ error: SHARED_UNAVAILABLE_ERROR }, { status: 400 });
   if (result === 'error') return Response.json({ error: SHARED_SAVE_ERROR }, { status: 500 });
+
+  // SRS-105.1: saving the shared settings is a settings change in the administrator's activity history.
+  await recordActivity(supabase!, user.id, 'Settings change');
 
   const shared = await getSharedFollows(supabase!, membership.organization_id);
   if (!shared) return Response.json({ error: SHARED_SAVE_ERROR }, { status: 500 });
