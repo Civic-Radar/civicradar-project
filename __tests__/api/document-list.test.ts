@@ -192,9 +192,9 @@ const BOTH_USER = 'user-789'; // token "both-token", follows both towns
 
 const SELECTED_FOLLOWS = 'town_id';
 const SELECTED_DOCUMENTS = 'document_id, title, town_id, meeting_id, retrieved_at, summary_status, document_type';
-const SELECTED_MEETINGS = 'meeting_id, start_at';
+const SELECTED_MEETINGS = 'meeting_id, start_at, body_id, source_body_name';
 const RETURNED_KEYS = [
-  'document_id', 'document_type', 'meeting_id', 'meeting_start_at', 'meeting_time_zone', 'retrieved_at', 'summary_status',
+  'body_name', 'document_id', 'document_type', 'meeting_id', 'meeting_start_at', 'meeting_time_zone', 'retrieved_at', 'summary_status',
   'title', 'town_id', 'town_name',
 ];
 const TOWN_NAMES: Record<number, string> = { [SALEM]: 'Town A', [BROOKLINE]: 'Town B' };
@@ -267,7 +267,7 @@ function listed(id: number) {
   const meeting_start_at = STORED_MEETINGS.find((meeting) => meeting.meeting_id === meeting_id)?.start_at ?? null;
   return {
     document_id, title, town_id, meeting_id, retrieved_at, summary_status, document_type,
-    town_name: TOWN_NAMES[town_id as number], meeting_start_at, meeting_time_zone: 'America/New_York',
+    town_name: TOWN_NAMES[town_id as number], meeting_start_at, meeting_time_zone: 'America/New_York', body_name: null,
   };
 }
 

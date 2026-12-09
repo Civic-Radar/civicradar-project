@@ -197,7 +197,7 @@ describe('GET /api/documents: newest-first sort (SRS-209.1)', () => {
     const body = await response.json();
 
     expect(Object.keys(body.documents[0]).sort()).toEqual([
-      'document_id', 'document_type', 'meeting_id', 'meeting_start_at', 'meeting_time_zone', 'retrieved_at', 'summary_status',
+      'body_name', 'document_id', 'document_type', 'meeting_id', 'meeting_start_at', 'meeting_time_zone', 'retrieved_at', 'summary_status',
       'title', 'town_id', 'town_name',
     ]);
   });
@@ -216,6 +216,7 @@ describe('Documents page: keeps the API order under Newest first (SRS-209.1)', (
       town_name: 'Salem',
       meeting_start_at: meetingStartAt,
       meeting_time_zone: 'America/New_York',
+      body_name: null,
     };
   }
 

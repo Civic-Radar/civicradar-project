@@ -62,7 +62,7 @@ function entry(id: number, title: string, document_type: DocumentListEntry['docu
   return {
     document_id: id, title, town_id: TOWN_A, meeting_id: 100 + id, retrieved_at: '2026-09-01T12:00:00+00:00',
     summary_status: 'Complete', document_type, town_name: 'Town A', meeting_start_at: '2026-09-01T23:00:00+00:00',
-    meeting_time_zone: 'America/New_York',
+    meeting_time_zone: 'America/New_York', body_name: null,
   };
 }
 

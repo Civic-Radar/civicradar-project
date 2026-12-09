@@ -143,7 +143,7 @@ describe('Documents page: meeting date on each entry (SRS-202.2)', () => {
       document_type: 'Agenda',
       town_name: 'Salem',
       meeting_start_at: SEPT_14_7PM_EASTERN,
-      meeting_time_zone: EASTERN,
+      meeting_time_zone: EASTERN, body_name: null,
       ...overrides,
     };
   }

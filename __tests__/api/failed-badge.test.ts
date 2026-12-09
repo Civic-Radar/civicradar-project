@@ -201,6 +201,7 @@ describe('GET /api/documents: summary status on each entry (SRS-210.3)', () => {
       town_name: 'Town A',
       meeting_start_at: '2026-10-05T16:00:00+00:00',
       meeting_time_zone: 'America/New_York',
+      body_name: null,
     });
     expect(JSON.stringify(body)).not.toContain('summary_text');
   });
@@ -221,7 +222,7 @@ describe('GET /api/documents: summary status on each entry (SRS-210.3)', () => {
 function entry(document_id: number, title: string, summary_status: SummaryStatus, town_name: string | null = 'Town A'): DocumentListEntry {
   return {
     document_id, title, town_id: TOWN_A, meeting_id: 9, retrieved_at: '2026-10-01T12:00:00+00:00', summary_status,
-    document_type: 'Agenda', town_name, meeting_start_at: '2026-10-01T16:00:00+00:00', meeting_time_zone: 'America/New_York',
+    document_type: 'Agenda', town_name, meeting_start_at: '2026-10-01T16:00:00+00:00', meeting_time_zone: 'America/New_York', body_name: null,
   };
 }
 
