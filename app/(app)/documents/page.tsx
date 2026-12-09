@@ -173,8 +173,9 @@ export default function DocumentsPage() {
                       {doc.title}
                     </Link>
                     <p className="mt-1 text-sm text-fg-muted">
-                      {/* SRS-202.2: MM/DD/YYYY in the town's time zone, so every viewer sees the same date. */}
-                      {[doc.document_type, doc.town_name, meetingDateLabel(doc.meeting_start_at, doc.meeting_time_zone)].filter(Boolean).join(' · ')}
+                      {/* SRS-202.4: the governing body, with no placeholder when the meeting has none.
+                          SRS-202.2: MM/DD/YYYY in the town's time zone, so every viewer sees the same date. */}
+                      {[doc.document_type, doc.body_name, doc.town_name, meetingDateLabel(doc.meeting_start_at, doc.meeting_time_zone)].filter(Boolean).join(' · ')}
                     </p>
                     {/* SRS-215.1: time since retrieval, in minutes, hours or days. */}
                     <p className="mt-0.5 text-xs text-fg-subtle">{retrievedAgo(doc.retrieved_at)}</p>

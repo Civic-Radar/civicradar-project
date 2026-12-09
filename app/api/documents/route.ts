@@ -6,6 +6,12 @@ export const dynamic = 'force-dynamic';
 
 const LOAD_ERROR = 'Documents could not be loaded. Please try again.';
 
+type MeetingRow = {
+  meeting_id: number;
+  start_at: string | null;
+  body_id: number | null;
+  source_body_name: string | null;
+};
 type TownRow = { town_id: number; name: string | null; meeting_time_zone: string | null };
 
 // Lists the documents from the signed-in resident's followed towns (SRS-201.1),
@@ -79,21 +85,50 @@ export async function GET(request: Request) {
   const townNames = new Map(townRows.map((row) => [row.town_id, row.name]));
   const townZones = new Map(townRows.map((row) => [row.town_id, row.meeting_time_zone]));
 
-  // Each entry's meeting start time for its date, from one read for all listed meetings.
+  // Each entry's meeting start time for its date and the meeting's body, from one read
+  // for all listed meetings.
   const documentRows = (documents ?? []) as { town_id: number; meeting_id: number }[];
   const meetingIds = Array.from(new Set(documentRows.map((row) => row.meeting_id)));
   const meetingStarts = new Map<number, string | null>();
+  const meetingBodies = new Map<number, { body_id: number | null; source_body_name: string | null }>();
   if (meetingIds.length > 0) {
     const { data: meetings, error: meetingsError } = await supabase!
       .from('meetings')
-      .select('meeting_id, start_at')
+      .select('meeting_id, start_at, body_id, source_body_name')
       .in('meeting_id', meetingIds);
 
     if (meetingsError) return Response.json({ error: LOAD_ERROR }, { status: 500 });
 
-    for (const row of (meetings ?? []) as { meeting_id: number; start_at: string | null }[]) {
+    for (const row of (meetings ?? []) as MeetingRow[]) {
       meetingStarts.set(row.meeting_id, row.start_at);
+      meetingBodies.set(row.meeting_id, { body_id: row.body_id ?? null, source_body_name: row.source_body_name ?? null });
     }
+  }
+
+  // SRS-202.4: the governing body's name for each entry, from one read of the bodies the
+  // meetings point to. body_id is NULL when the source body name matched no catalog body.
+  const bodyIds = Array.from(
+    new Set(Array.from(meetingBodies.values(), (meeting) => meeting.body_id).filter((id): id is number => id !== null)),
+  );
+  const bodyNames = new Map<number, string | null>();
+  if (bodyIds.length > 0) {
+    const { data: bodies, error: bodiesError } = await supabase!
+      .from('governing_bodies')
+      .select('body_id, name')
+      .in('body_id', bodyIds);
+
+    if (bodiesError) return Response.json({ error: LOAD_ERROR }, { status: 500 });
+
+    for (const row of (bodies ?? []) as { body_id: number; name: string | null }[]) bodyNames.set(row.body_id, row.name);
+  }
+
+  // The catalog name, falling back to the name the source gave, as the meeting pages do.
+  // Empty names count as missing, so the page never shows an empty separator.
+  function bodyNameOf(meetingId: number): string | null {
+    const meeting = meetingBodies.get(meetingId);
+    if (!meeting) return null;
+    const catalogName = meeting.body_id !== null ? bodyNames.get(meeting.body_id)?.trim() : '';
+    return catalogName || meeting.source_body_name?.trim() || null;
   }
 
   const entries = documentRows.map((row) => ({
@@ -101,6 +136,7 @@ export async function GET(request: Request) {
     town_name: townNames.get(row.town_id) ?? null,
     meeting_start_at: meetingStarts.get(row.meeting_id) ?? null,
     meeting_time_zone: townZones.get(row.town_id) ?? null,
+    body_name: bodyNameOf(row.meeting_id),
   }));
 
   return Response.json({ documents: newestMeetingFirst(entries), follows_towns: followsTowns }, { status: 200 });

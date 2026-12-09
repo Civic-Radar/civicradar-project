@@ -93,7 +93,7 @@ describe('Documents list entry (SRS-215.1)', () => {
       document_type: 'Agenda',
       town_name: 'Salem',
       meeting_start_at: '2026-11-20T23:00:00+00:00',
-      meeting_time_zone: 'America/New_York',
+      meeting_time_zone: 'America/New_York', body_name: null,
     };
   }
 
