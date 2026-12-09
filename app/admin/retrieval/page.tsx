@@ -4,11 +4,11 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
 import Alert from '../../components/ui/Alert';
 import { buttonClasses } from '../../components/ui/Button';
 import Card from '../../components/ui/Card';
 import { inputClasses } from '../../components/ui/TextField';
+import AdminShell from '../AdminShell';
 import { ALL_TOWNS, runAllTowns, townsToRun, type TownRunResult } from './runAllTowns';
 import { useIsAdministrator } from './useIsAdministrator';
 import { useRetrievalTowns } from './useRetrievalTowns';
@@ -35,25 +35,6 @@ export default function RetrievalPage() {
   }
 
   return <RetrievalTool />;
-}
-
-// Page frame for the admin pages: the app's background, a centered column,
-// and a way back to the dashboard.
-function AdminShell({ children }: { children: React.ReactNode }) {
-  return (
-    <main className="min-h-screen bg-surface px-4 py-8 text-fg sm:px-8 sm:py-12">
-      <div className="mx-auto max-w-[640px]">
-        <Link
-          href="/dashboard"
-          className="mb-6 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent hover:underline"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Back to dashboard
-        </Link>
-        {children}
-      </div>
-    </main>
-  );
 }
 
 // Plain retrieval tool: choose a supported town or All towns and run retrieval
@@ -138,6 +119,13 @@ function RetrievalTool() {
           </div>
         )}
       </Card>
+
+      {/* SRS-217.1: the way to the summarization progress page. */}
+      <p className="mt-6">
+        <Link href="/admin/summaries" className="inline-flex min-h-11 items-center text-sm font-semibold text-accent hover:underline">
+          Summarization progress
+        </Link>
+      </p>
     </AdminShell>
   );
 }
