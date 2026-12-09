@@ -23,7 +23,7 @@ const LOADED: DocumentState = {
   document: {
     document_id: 7,
     meeting_id: 1192,
-    town_id: 1,
+    town_id: 1, town_name: null,
     title: 'City Council Regular Meeting',
     document_type: 'Agenda',
     source_url: 'https://salemma.portal.civicclerk.com/event/1192/overview',

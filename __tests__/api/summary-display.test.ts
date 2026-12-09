@@ -95,6 +95,7 @@ const RESPONSE_KEYS = [
   'summary_text',
   'title',
   'town_id',
+  'town_name',
 ];
 
 const STORED_FILE_COLUMNS = ['storage_path', 'file_sha256', 'file_size_bytes', 'mime_type', 'source_file_id'];
@@ -160,6 +161,7 @@ function loadedDocument(
 ): DocumentIdentification {
   return {
     ...IDENTIFICATION,
+    town_name: null,
     summary_status,
     summary_text,
     summary_generated_at: summary_text === null ? null : GENERATED_AT,
@@ -241,7 +243,7 @@ describe('GET /api/documents/[id] summary fields (SRS-204.2)', () => {
 
     expect(response.status).toBe(200);
     expect(body).toEqual({
-      document: { ...IDENTIFICATION, summary_status: 'Complete', summary_text: STORED_TEXT, summary_generated_at: GENERATED_AT, pdf_url: expect.stringMatching(OWN_LINK) },
+      document: { ...IDENTIFICATION, town_name: null, summary_status: 'Complete', summary_text: STORED_TEXT, summary_generated_at: GENERATED_AT, pdf_url: expect.stringMatching(OWN_LINK) },
     });
     // No trimming and no escaping.
     expect(body.document.summary_text).toBe(STORED_TEXT);
@@ -260,7 +262,7 @@ describe('GET /api/documents/[id] summary fields (SRS-204.2)', () => {
 
     expect(response.status).toBe(200);
     expect(body).toEqual({
-      document: { ...IDENTIFICATION, summary_status: status, summary_text: null, summary_generated_at: null, pdf_url: expect.stringMatching(OWN_LINK) },
+      document: { ...IDENTIFICATION, town_name: null, summary_status: status, summary_text: null, summary_generated_at: null, pdf_url: expect.stringMatching(OWN_LINK) },
     });
     expect(body.document).toHaveProperty('summary_text', null);
     expect(body.document).toHaveProperty('summary_generated_at', null);
@@ -281,7 +283,7 @@ describe('GET /api/documents/[id] summary fields (SRS-204.2)', () => {
 
     expect(response.status).toBe(200);
     expect(JSON.parse(text)).toEqual({
-      document: { ...IDENTIFICATION, summary_status: status, summary_text: null, summary_generated_at: null, pdf_url: expect.stringMatching(OWN_LINK) },
+      document: { ...IDENTIFICATION, town_name: null, summary_status: status, summary_text: null, summary_generated_at: null, pdf_url: expect.stringMatching(OWN_LINK) },
     });
     expect(text).not.toContain('First paragraph.');
     expect(text).not.toContain(GENERATED_AT);
@@ -291,7 +293,7 @@ describe('GET /api/documents/[id] summary fields (SRS-204.2)', () => {
     ['Complete', COMPLETE_ROW],
     ['Pending', PENDING_ROW],
     ['Failed', FAILED_ROW],
-  ])('returns exactly the eleven keys, summary_status once as stored, for a %s document', async (status, row) => {
+  ])('returns exactly the twelve keys, summary_status once as stored, for a %s document', async (status, row) => {
     storedRow(row);
 
     const response = await open();
@@ -316,8 +318,9 @@ describe('GET /api/documents/[id] summary fields (SRS-204.2)', () => {
     const eqCalls = callsTo('documents', 'eq');
     expect(eqCalls).toEqual([{ table: 'documents', method: 'eq', args: ['document_id', 60] }]);
     expect(typeof eqCalls[0].args[1]).toBe('number');
-    expect(db.calls.map((call) => call.method)).toEqual(['select', 'eq', 'maybeSingle']);
-    expect(new Set(db.calls.map((call) => call.table))).toEqual(new Set(['documents']));
+    expect(db.calls.filter((call) => call.table === 'documents').map((call) => call.method)).toEqual(['select', 'eq', 'maybeSingle']);
+    // The one other read is the town's name (SRS-212.2).
+    expect(new Set(db.calls.map((call) => call.table))).toEqual(new Set(['documents', 'towns']));
   });
 
   it('never returns storage or hash fields, and reads only storage_path, mime_type and source_file_id for the PDF link (#514)', async () => {

@@ -35,7 +35,7 @@ const SUMMARY_TEXT = 'The council approved the budget.';
 const COMPLETE_DOCUMENT: DocumentIdentification = {
   document_id: 60,
   meeting_id: 42,
-  town_id: 1,
+  town_id: 1, town_name: null,
   title: 'City Council Agenda Packet',
   document_type: 'Packet',
   source_url: 'https://example.org/files/60.pdf',
