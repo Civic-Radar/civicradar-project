@@ -15,6 +15,7 @@ import {
 } from '../../../../lib/sharedFollows';
 
 // SRS-103.4: the organization's shared settings, its shared towns and topics.
+// SRS-108.1: a member with the settings permission saves them as the organization's shared follows.
 // Every member can see them; changing them needs the settings permission.
 export const dynamic = 'force-dynamic';
 

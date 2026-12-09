@@ -1,6 +1,7 @@
 import type { SupabaseClient } from './residentAuth';
 
 // SRS-103.4, KJ, Shared settings restriction
+// SRS-108.1, KJ, Shared follows setup
 // An organization's shared settings are the towns and topics it shares with all of
 // its members (organization_followed_towns, organization_followed_topics, UR-108).
 
@@ -54,7 +55,7 @@ export function parseIds(value: unknown): number[] | null {
   return [...new Set(value as number[])];
 }
 
-// Replaces the organization's shared towns and topics with exactly these ones.
+// SRS-108.1: replaces the organization's shared towns and topics with exactly these ones.
 // Returns 'saved', 'unavailable' when an id is not in the catalog, or 'error'.
 export async function saveSharedFollows(
   supabase: SupabaseClient,
