@@ -101,10 +101,13 @@ describe('Agenda item display on the meeting details page (SRS-502.6)', () => {
     expect(markup.match(/Approval of minutes/g)).toHaveLength(1);
   });
 
-  it('links to the official agenda for reference when the meeting has an Agenda document', () => {
+  // Defect #560: the link opens the Agenda document's own page (which shows the PDF),
+  // not the stored source_url, which is the meeting's CivicClerk event page.
+  it("links to the official agenda's document page when the meeting has an Agenda document (#560)", () => {
     const markup = render({ documents: [AGENDA_DOCUMENT] });
 
-    expect(markup).toMatch(/<a href="https:\/\/example\.com\/agenda\.pdf" target="_blank"[^>]*>View the official agenda/);
+    expect(markup).toMatch(new RegExp(`<a[^>]*href="/documents/${AGENDA_DOCUMENT.document_id}"[^>]*>View the official agenda`));
+    expect(markup).not.toContain(`href="${AGENDA_DOCUMENT.source_url}"`);
   });
 
   it('says no agenda items have been posted yet when the source provides them but the meeting has none', () => {

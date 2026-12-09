@@ -1,5 +1,6 @@
 import { getSupabaseClient } from '../../../../lib/supabase';
 import { loginErrorMessage, unexpectedErrorMessage } from '../../../../lib/authErrors';
+import { SUSPENDED_ERROR, getUserAccountStatus } from '../../../../lib/accountStatus';
 
 export async function POST(request: Request) {
   try {
@@ -20,6 +21,12 @@ export async function POST(request: Request) {
 
     if (error) {
       return Response.json({ error: loginErrorMessage(error) }, { status: 401 });
+    }
+
+    // SRS-106.2: a suspended account is denied at sign-in, and its new session is not handed out.
+    const userId = data?.user?.id;
+    if (userId && (await getUserAccountStatus(supabase, userId)) === 'Suspended') {
+      return Response.json({ error: SUSPENDED_ERROR }, { status: 403 });
     }
 
     return Response.json({ session: data }, { status: 200 });

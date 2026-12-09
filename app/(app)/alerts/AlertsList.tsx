@@ -9,6 +9,7 @@ import Badge, { type BadgeTone } from "../../components/ui/Badge";
 import Button from "../../components/ui/Button";
 import { cardClasses } from "../../components/ui/Card";
 import SignedOutNotice from "../../components/ui/SignedOutNotice";
+import { announceAlertsSeen, onAlertsSeen } from "../../components/AlertNotifications";
 import {
   describeAlerts,
   layoutAlerts,
@@ -45,6 +46,27 @@ export default function AlertsList() {
     }
     loadAlerts(token);
   }, []);
+
+  // SRS-405.7: the bell marked some as seen, so reload to move them down.
+  useEffect(
+    () =>
+      onAlertsSeen("page", () => {
+        const token = localStorage.getItem("access_token");
+        if (token) loadAlerts(token);
+      }),
+    [],
+  );
+
+  // SRS-405.7: an alert opened from the bell is at /alerts#alert-<id>. Once the
+  // alerts are drawn, unfold the seen section if it is in there, then scroll to it.
+  useEffect(() => {
+    if (status !== "ready") return;
+    const target = window.location.hash.startsWith("#alert-") ? document.getElementById(window.location.hash.slice(1)) : null;
+    if (!target) return;
+    const folded = target.closest("details");
+    if (folded) folded.open = true;
+    target.scrollIntoView({ block: "center" });
+  }, [status, alerts]);
 
   async function loadAlerts(accessToken: string) {
     try {
@@ -91,6 +113,7 @@ export default function AlertsList() {
       }
       const marked = new Set(alertIds);
       setAlerts((current) => current.map((alert) => (marked.has(alert.id) ? { ...alert, seen: true } : alert)));
+      announceAlertsSeen("page"); // SRS-405.7: the bell's count goes down too
     } catch {
       setSaveError(true);
     } finally {
@@ -311,7 +334,11 @@ function MeetingCardView({
 
       <ul aria-label={`Updates about ${meetingLabel(card)}`} className="flex flex-col divide-y divide-line">
         {card.alerts.map((alert) => (
-          <li key={alert.id} className="flex flex-col gap-1.5 py-3 first:pt-0 last:pb-0">
+          <li
+            key={alert.id}
+            id={`alert-${alert.id}`}
+            className="-mx-2 flex scroll-mt-24 flex-col gap-1.5 rounded-md px-2 py-3 first:pt-0 last:pb-0 target:bg-accent-wash/60"
+          >
             <AlertDetails alert={alert} />
           </li>
         ))}
