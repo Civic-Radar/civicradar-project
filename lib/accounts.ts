@@ -48,6 +48,13 @@ export async function listAccounts(
   };
 }
 
+// SRS-106.4: the only change suspending or restoring writes. The account's row stays and
+// nothing else is updated or deleted, so its towns, topics, organization membership and other
+// data are kept while it is suspended and are all there again once it is restored.
+export function statusChange(to: AccountStatus): { account_status: AccountStatus } {
+  return { account_status: to };
+}
+
 // Moves one account from one status to the other and returns the changed row,
 // null when no account with that id has the `from` status, or undefined on an error.
 export async function changeAccountStatus(
@@ -60,7 +67,7 @@ export async function changeAccountStatus(
   const { table, idColumn, columns } = TABLES[kind];
   const { data, error } = await supabase
     .from(table)
-    .update({ account_status: to })
+    .update(statusChange(to))
     .eq(idColumn, id)
     .eq('account_status', from)
     .select(columns)
