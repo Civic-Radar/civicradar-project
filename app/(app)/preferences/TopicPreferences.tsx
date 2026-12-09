@@ -3,6 +3,7 @@
 // SRS-101.1, SRS-101.5: the topic selection section shows every topic in the catalog.
 // SRS-101.4: residents select topics and save them as their followed topics.
 // SRS-101.6: each topic shows its description under its name.
+// SRS-108.3: topics shared by the member's organization are marked and cannot be deselected.
 
 import { Leaf } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -55,7 +56,9 @@ export default function TopicPreferences({ onSaved }: { onSaved?: () => void } =
     setSaved(false);
     setSaveError('');
     setTopics((current) =>
-      current.map((topic) => (topic.topic_id === topicId ? { ...topic, followed: !topic.followed } : topic)),
+      current.map((topic) =>
+        topic.topic_id === topicId && !topic.shared ? { ...topic, followed: !topic.followed } : topic,
+      ),
     );
   }
 
@@ -70,7 +73,10 @@ export default function TopicPreferences({ onSaved }: { onSaved?: () => void } =
       const res = await fetch('/api/followed-topics', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ topic_ids: topics.filter((topic) => topic.followed).map((topic) => topic.topic_id) }),
+        // Shared topics stay shared; only the member's own choices are sent.
+        body: JSON.stringify({
+          topic_ids: topics.filter((topic) => topic.followed && !topic.shared).map((topic) => topic.topic_id),
+        }),
       });
       const data = await res.json();
       if (res.ok) { setTopics(data.topics ?? []); setSaved(true); onSaved?.(); }

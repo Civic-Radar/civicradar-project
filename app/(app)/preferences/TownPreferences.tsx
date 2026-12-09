@@ -6,8 +6,10 @@ import { alertClasses } from '../../components/ui/Alert';
 import { buttonClasses } from '../../components/ui/Button';
 import { cardClasses } from '../../components/ui/Card';
 import SignedOutNotice from '../../components/ui/SignedOutNotice';
+import TownOption, { type TownChoice } from './TownOption';
 
-type Town = { town_id: number; name: string; followed: boolean };
+// SRS-108.3: towns shared by the member's organization are marked and cannot be deselected.
+type Town = TownChoice;
 
 const LOAD_ERROR = 'Your followed towns could not be loaded. Please try again.';
 const SAVE_ERROR = 'Your followed towns could not be saved. Please try again.';
@@ -53,7 +55,7 @@ export default function TownPreferences({ onSaved }: { onSaved?: () => void } = 
     setSaved(false);
     setSaveError('');
     setTowns((current) =>
-      current.map((town) => (town.town_id === townId ? { ...town, followed: !town.followed } : town)),
+      current.map((town) => (town.town_id === townId && !town.shared ? { ...town, followed: !town.followed } : town)),
     );
   }
 
@@ -68,7 +70,8 @@ export default function TownPreferences({ onSaved }: { onSaved?: () => void } = 
       const res = await fetch('/api/followed-towns', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ town_ids: towns.filter((town) => town.followed).map((town) => town.town_id) }),
+        // Shared towns stay shared; only the member's own choices are sent.
+        body: JSON.stringify({ town_ids: towns.filter((town) => town.followed && !town.shared).map((town) => town.town_id) }),
       });
       const data = await res.json();
       if (res.status === 401) setSignedOut(true);
@@ -119,15 +122,7 @@ export default function TownPreferences({ onSaved }: { onSaved?: () => void } = 
             <ul className="mb-7 flex flex-col gap-2">
               {towns.map((town) => (
                 <li key={town.town_id}>
-                  <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-md border border-line p-3 text-sm text-fg has-[:checked]:border-line-strong has-[:checked]:bg-accent-wash/50">
-                    <input
-                      type="checkbox"
-                      checked={town.followed}
-                      onChange={() => toggleTown(town.town_id)}
-                      className="h-4 w-4 shrink-0 accent-accent-strong"
-                    />
-                    <span className="min-w-0 break-words">{town.name}</span>
-                  </label>
+                  <TownOption town={town} onToggle={toggleTown} />
                 </li>
               ))}
             </ul>
