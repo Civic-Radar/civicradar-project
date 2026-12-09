@@ -932,6 +932,12 @@ Traces to: UR-301
 
 Traces to: UR-301
 
+**SRS-301.10, AO, Meeting date filter.** The system shall list only the documents whose meeting date falls within the date range the user selects on the extraction request page.
+
+**Acceptance Criteria:** Given the user sets a From and To date, When the document list is shown, Then only documents whose meeting date is on or between those dates are listed.
+
+Traces to: UR-301
+
 ## **UR-302 — View Extracted Details**
 
 **UR-302, AO — View extracted details.** As a user, I want to see each extracted official’s name, title, role, and available contact information, so that I can understand who they are and how to reach them.
@@ -2045,7 +2051,7 @@ Every UR is expanded into at least one SRS requirement. Counts are in parenthese
 | UR-220 | Retrieve Meetings | MS | SRS-220.1 to SRS-220.11 (11) | — |
 | UR-221 | Keep Meeting Data Current | MS | SRS-221.1 to SRS-221.3 (3) | SRS-NFR-15 |
 | UR-222 | Report Source Check Status | MS | SRS-222.1 to SRS-222.3 (3) | — |
-| UR-301 | Request Contact Extraction | AO | SRS-301.1 to SRS-301.8 (8) | — |
+| UR-301 | Request Contact Extraction | AO | SRS-301.1 to SRS-301.8, SRS-301.10 (9) | — |
 | UR-302 | View Extracted Details | AO | SRS-302.1 to SRS-302.4 (4) | — |
 | UR-303 | Identify the Source Document | AO | SRS-303.1 to SRS-303.4 (4) | — |
 | UR-304 | View Saved Extraction | AO | SRS-304.1 to SRS-304.3 (3) | — |
