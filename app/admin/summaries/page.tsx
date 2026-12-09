@@ -1,0 +1,61 @@
+'use client';
+
+// SRS-217.1, MS, Completed summary count
+
+import Alert from '../../components/ui/Alert';
+import Card from '../../components/ui/Card';
+import AdminShell from '../AdminShell';
+import { useIsAdministrator } from '../retrieval/useIsAdministrator';
+import { useSummaryProgress } from './useSummaryProgress';
+
+// Only a system administrator sees the summarization progress. Everyone else gets no
+// heading and no count. The progress route still enforces the role itself.
+export default function SummaryProgressPage() {
+  const isAdministrator = useIsAdministrator();
+
+  if (isAdministrator === null) {
+    return (
+      <AdminShell>
+        <p className="text-fg-muted">Loading…</p>
+      </AdminShell>
+    );
+  }
+
+  if (!isAdministrator) {
+    return (
+      <AdminShell>
+        <p className="text-fg-muted">Not available.</p>
+      </AdminShell>
+    );
+  }
+
+  return <SummaryProgress />;
+}
+
+function SummaryProgress() {
+  const state = useSummaryProgress();
+
+  return (
+    <AdminShell>
+      <p className="mb-3 text-xs font-semibold uppercase tracking-[0.17em] text-accent">Administration</p>
+      <h1 className="font-display text-3xl font-normal leading-tight tracking-tight sm:text-4xl">Summarization progress</h1>
+      <p className="mt-3 text-sm leading-relaxed text-fg-muted">
+        How many documents have been summarized. The count is read each time this page opens.
+      </p>
+
+      <Card as="section" className="mt-8">
+        {state.status === 'loading' ? (
+          <p className="text-fg-muted">Loading…</p>
+        ) : state.status === 'signedOut' ? (
+          <p className="text-fg-muted">You must be logged in to view summarization progress.</p>
+        ) : state.status === 'loadFailed' ? (
+          <Alert tone="error" role="alert">Summarization progress could not be loaded. Please try again.</Alert>
+        ) : (
+          // SRS-217.1: the number of documents with summary status Complete, on its own line.
+          // 0 shows as 0, never blank.
+          <p className="text-lg font-semibold text-fg">{`Summarized: ${state.progress.complete}`}</p>
+        )}
+      </Card>
+    </AdminShell>
+  );
+}
