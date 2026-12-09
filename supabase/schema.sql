@@ -966,7 +966,7 @@ grant select on public.effective_followed_topics to service_role;
 
 -- Function: match_meetings_for_user
 -- Reviewed by: EG (Erick Gonzalez)
--- Supports: SRS-401.1, SRS-401.2
+-- Supports: SRS-401.1, SRS-401.2, SRS-108.2
 -- Purpose: Returns the meetings relevant to a user: meetings in the user's
 --          followed towns that have at least one of the user's followed topic
 --          tags, or meetings the user follows directly. Every check is an
@@ -975,6 +975,8 @@ grant select on public.effective_followed_topics to service_role;
 --          town and topic, even if a follow row still exists; a directly
 --          followed meeting is returned even if its town was removed. Follows
 --          are read on every call, so the latest saved choices always apply.
+--          Followed towns and topics include the ones shared by the user's
+--          organization (effective_followed_towns and _topics, SRS-108.2).
 -- Supabase: not in database/schema.sql; called by the matching API route.
 -- Defined after user_followed_meetings because a SQL function's body is
 -- checked against existing tables when it is created.
@@ -988,7 +990,7 @@ set
   WHERE (
     EXISTS (
       SELECT 1
-      FROM user_followed_towns uft
+      FROM effective_followed_towns uft
       JOIN towns t
         ON t.town_id = uft.town_id AND t.removed_at IS NULL
       WHERE uft.user_id = p_user_id AND uft.town_id = m.town_id
@@ -996,7 +998,7 @@ set
     AND EXISTS (
       SELECT 1
       FROM meeting_topics mt
-      JOIN user_followed_topics uftp
+      JOIN effective_followed_topics uftp
         ON uftp.topic_id = mt.topic_id AND uftp.user_id = p_user_id
       JOIN topics tp
         ON tp.topic_id = mt.topic_id AND tp.removed_at IS NULL
@@ -1018,7 +1020,7 @@ grant execute on function public.match_meetings_for_user (UUID) to service_role;
 
 -- Function: match_meetings_with_reasons
 -- Reviewed by: EG (Erick Gonzalez)
--- Supports: SRS-401.5, SRS-501.1
+-- Supports: SRS-401.5, SRS-501.1, SRS-108.2
 -- Purpose: Returns the same meetings as match_meetings_for_user, each as a
 --          JSON object holding the meeting's columns, meeting_time_zone (its
 --          town's, for local start times on the dashboard), and why it matched:
@@ -1040,7 +1042,7 @@ set
     'matched_topics', CASE
       WHEN t.removed_at IS NULL AND EXISTS (
         SELECT 1
-        FROM user_followed_towns uft
+        FROM effective_followed_towns uft
         WHERE uft.user_id = p_user_id AND uft.town_id = m.town_id
       )
       THEN COALESCE((
@@ -1049,7 +1051,7 @@ set
           ORDER BY tp.name
         )
         FROM meeting_topics mt
-        JOIN user_followed_topics uftp
+        JOIN effective_followed_topics uftp
           ON uftp.topic_id = mt.topic_id AND uftp.user_id = p_user_id
         JOIN topics tp
           ON tp.topic_id = mt.topic_id AND tp.removed_at IS NULL
@@ -1075,7 +1077,7 @@ grant execute on function public.match_meetings_with_reasons (UUID) to service_r
 
 -- Function: unsuccessful_check_towns
 -- Reviewed by: EG (Erick Gonzalez)
--- Supports: SRS-401.11, SRS-401.3, SRS-501.4
+-- Supports: SRS-401.11, SRS-401.3, SRS-501.4, SRS-108.2
 -- Purpose: Returns the towns of the user's required checks (Definition 15)
 --          whose most recent finished check was not successful, each as a
 --          JSON object holding town_id and name, sorted by name, each town
@@ -1108,7 +1110,7 @@ set
     AND (
       EXISTS (
         SELECT 1
-        FROM user_followed_towns uft
+        FROM effective_followed_towns uft
         WHERE uft.user_id = p_user_id AND uft.town_id = t.town_id
       )
       OR EXISTS (
@@ -1415,11 +1417,13 @@ create table user_alerts (
 
 -- Function: relevant_residents
 -- Reviewed by: EG (Erick Gonzalez)
--- Supports: SRS-402.1, SRS-402.3, SRS-403.1, SRS-404.3
+-- Supports: SRS-402.1, SRS-402.3, SRS-403.1, SRS-404.3, SRS-108.2
 -- Purpose: Returns each resident one of the given meetings is relevant to,
 --          once per resident and meeting (Definition 6): the resident follows
 --          the meeting directly, or follows its town (not removed) and one of
 --          its topic tags (topic not removed). Every alert uses this one rule.
+--          Towns and topics shared by the resident's organization count as
+--          followed (effective_followed_towns and _topics, SRS-108.2).
 -- Supabase: not in database/schema.sql; called by process_successful_check
 --           and add_upcoming_alerts. Only the service role may run it.
 create function public.relevant_residents (p_meeting_ids BIGINT[]) RETURNS table (user_id UUID, meeting_id BIGINT) LANGUAGE sql STABLE SECURITY INVOKER
@@ -1433,13 +1437,13 @@ set
   UNION
   SELECT uft.user_id, m.meeting_id
   FROM meetings m
-  JOIN user_followed_towns uft ON uft.town_id = m.town_id
+  JOIN effective_followed_towns uft ON uft.town_id = m.town_id
   JOIN towns t ON t.town_id = uft.town_id AND t.removed_at IS NULL
   WHERE m.meeting_id = ANY (p_meeting_ids)
     AND EXISTS (
       SELECT 1
       FROM meeting_topics mtp
-      JOIN user_followed_topics uftp
+      JOIN effective_followed_topics uftp
         ON uftp.topic_id = mtp.topic_id AND uftp.user_id = uft.user_id
       JOIN topics tp ON tp.topic_id = mtp.topic_id AND tp.removed_at IS NULL
       WHERE mtp.meeting_id = m.meeting_id
