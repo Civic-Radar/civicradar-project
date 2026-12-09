@@ -1,6 +1,6 @@
 'use client';
 
-// SRS-101.5: the topic selection section shows every topic in the catalog.
+// SRS-101.1, SRS-101.5: the topic selection section shows every topic in the catalog.
 // SRS-101.4: residents select topics and save them as their followed topics.
 // SRS-101.6: each topic shows its description under its name.
 
