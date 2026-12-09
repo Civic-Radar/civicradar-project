@@ -1,6 +1,7 @@
 'use client';
 
 // SRS-106.1, KJ, Account suspension
+// SRS-106.3, KJ, Account restoration
 
 import { useCallback, useEffect, useState } from 'react';
 import { alertClasses } from '../../components/ui/Alert';
@@ -58,22 +59,23 @@ export default function AccountsPage() {
     load(stored);
   }, [load]);
 
-  // Suspends an active account (SRS-106.1), then reloads the list so it shows
-  // the status that is really saved.
-  async function suspend(target: Target) {
+  // Suspends an active account (SRS-106.1) or restores a suspended one (SRS-106.3),
+  // then reloads the list so it shows the status that is really saved.
+  async function changeStatus(target: Target) {
     if (!token) return;
-    if (!window.confirm(`Suspend ${target.label}? The account will not be able to use Civic Radar until it is restored.`)) return;
+    const action = target.status === 'Active' ? 'suspend' : 'restore';
+    if (action === 'suspend' && !window.confirm(`Suspend ${target.label}? The account will not be able to use Civic Radar until it is restored.`)) return;
     setBusy(true);
     setError('');
     setSuccess('');
     try {
-      const res = await fetch('/api/accounts/suspend', {
+      const res = await fetch(`/api/accounts/${action}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ kind: target.kind, id: target.id }),
       });
       const data = await res.json().catch(() => ({}));
-      if (res.ok) setSuccess(`${target.label} is now Suspended.`);
+      if (res.ok) setSuccess(`${target.label} is now ${action === 'suspend' ? 'Suspended' : 'Active'}.`);
       else setError(data.error || SAVE_ERROR);
     } catch {
       setError(SAVE_ERROR);
@@ -84,10 +86,9 @@ export default function AccountsPage() {
   }
 
   function actionButton(target: Target) {
-    if (target.status !== 'Active') return null;
     return (
-      <button type="button" disabled={busy} onClick={() => suspend(target)} className={buttonClasses({ variant: 'secondary' })}>
-        Suspend
+      <button type="button" disabled={busy} onClick={() => changeStatus(target)} className={buttonClasses({ variant: 'secondary' })}>
+        {target.status === 'Active' ? 'Suspend' : 'Restore'}
       </button>
     );
   }
