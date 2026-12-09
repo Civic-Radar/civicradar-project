@@ -119,6 +119,7 @@ const FAILED_ROW = { ...IDENTIFICATION, ...STORED_FILE, summary_status: 'Failed'
 // Documents as the API returns them.
 const COMPLETE_DOCUMENT: DocumentIdentification = {
   ...IDENTIFICATION,
+  town_name: null,
   summary_status: 'Complete',
   summary_text: SUMMARY_TEXT,
   summary_generated_at: GENERATED_AT,
@@ -126,6 +127,7 @@ const COMPLETE_DOCUMENT: DocumentIdentification = {
 };
 const PENDING_DOCUMENT: DocumentIdentification = {
   ...IDENTIFICATION,
+  town_name: null,
   summary_status: 'Pending',
   summary_text: null,
   summary_generated_at: null,
@@ -203,7 +205,7 @@ describe('GET /api/documents/[id] summary status (SRS-210.2)', () => {
 
     expect(response.status).toBe(200);
     expect(body).toEqual({
-      document: { ...IDENTIFICATION, summary_status: status, summary_text: null, summary_generated_at: null, pdf_url: OWN_LINK },
+      document: { ...IDENTIFICATION, town_name: null, summary_status: status, summary_text: null, summary_generated_at: null, pdf_url: OWN_LINK },
     });
   });
 
@@ -217,6 +219,7 @@ describe('GET /api/documents/[id] summary status (SRS-210.2)', () => {
     expect(body).toEqual({
       document: {
         ...IDENTIFICATION,
+        town_name: null,
         summary_status: 'Complete',
         summary_text: SUMMARY_TEXT,
         summary_generated_at: GENERATED_AT,

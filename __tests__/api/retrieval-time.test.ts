@@ -155,7 +155,7 @@ describe('retrievedAtEastern (SRS-215.2)', () => {
       document: {
         document_id: 60,
         meeting_id: 42,
-        town_id: 1,
+        town_id: 1, town_name: null,
         title: 'City Council Agenda',
         document_type: 'Agenda',
         source_url: 'https://example.org/files/60.pdf',
@@ -169,7 +169,7 @@ describe('retrievedAtEastern (SRS-215.2)', () => {
 
     const markup = renderToStaticMarkup(React.createElement(DocumentDetailPage, { params: { id: '60' } }));
 
-    expect(markup).toContain('>Retrieved 09/20/2026 at 2:05 PM ET</p><h1');
+    expect(markup).toContain('>Retrieved 09/20/2026 at 2:05 PM ET</p></div><h1');
     expect(markup.match(/Retrieved \d\d\/\d\d\/\d{4}/g)).toHaveLength(1);
     detail.state = { status: 'loading' };
   });

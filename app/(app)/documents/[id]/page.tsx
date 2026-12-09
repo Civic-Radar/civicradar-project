@@ -1,7 +1,9 @@
 'use client';
 
+import { MapPin } from 'lucide-react';
 import LeafLoader from '../../../components/art/LeafLoader';
 import Alert from '../../../components/ui/Alert';
+import Badge from '../../../components/ui/Badge';
 import SignedOutNotice from '../../../components/ui/SignedOutNotice';
 import BackControl from './BackControl';
 import DocumentSummary from './DocumentSummary';
@@ -40,8 +42,17 @@ export default function DocumentDetailPage({ params }: { params: { id: string } 
           <Alert tone="error" role="alert">This document could not be loaded. Please try again.</Alert>
         ) : (
           <div className="space-y-6">
-            {/* SRS-215.2: the exact retrieval time, in Eastern time, just above the title. */}
-            <p className="-mb-4 text-sm text-fg-muted">{retrievedAtEastern(state.document.retrieved_at)}</p>
+            {/* SRS-212.2: the town's name as a text chip, so the tag never relies on color (SRS-NFR-10).
+                SRS-215.2: the exact retrieval time, in Eastern time, just above the title. */}
+            <div className="-mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+              {state.document.town_name ? (
+                <Badge tone="neutral">
+                  <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                  {state.document.town_name}
+                </Badge>
+              ) : null}
+              <p className="text-sm text-fg-muted">{retrievedAtEastern(state.document.retrieved_at)}</p>
+            </div>
             <h1 className="break-words font-display text-2xl font-normal leading-tight tracking-tight sm:text-3xl">
               {state.document.title}
             </h1>

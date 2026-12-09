@@ -61,7 +61,7 @@ const DOCUMENT = {
 };
 const PENDING_ROW = { ...DOCUMENT, summary_status: 'Pending', summary_text: null, summary_generated_at: null };
 // The row has no storage_path or mime_type, so no PDF link is made (SRS-203.2).
-const PENDING_RESPONSE = { ...DOCUMENT, summary_status: 'Pending', summary_text: null, summary_generated_at: null, pdf_url: null };
+const PENDING_RESPONSE = { ...DOCUMENT, town_name: null, summary_status: 'Pending', summary_text: null, summary_generated_at: null, pdf_url: null };
 
 function open(id: string, token: string | null = 'valid-token', headers?: Record<string, string>) {
   const request = new Request(`http://localhost/api/documents/${id}`, {
@@ -116,6 +116,7 @@ describe('GET /api/documents/[id] (SRS-203.1)', () => {
       'summary_text',
       'title',
       'town_id',
+      'town_name',
     ]);
     expect(getUserMock()).toHaveBeenCalledWith('valid-token');
   });
@@ -130,8 +131,9 @@ describe('GET /api/documents/[id] (SRS-203.1)', () => {
     const eqCalls = callsTo('documents', 'eq');
     expect(eqCalls).toEqual([{ table: 'documents', method: 'eq', args: ['document_id', 7] }]);
     expect(typeof eqCalls[0].args[1]).toBe('number');
-    expect(db.calls.map((call) => call.method)).toEqual(['select', 'eq', 'maybeSingle']);
-    expect(new Set(db.calls.map((call) => call.table))).toEqual(new Set(['documents']));
+    expect(db.calls.filter((call) => call.table === 'documents').map((call) => call.method)).toEqual(['select', 'eq', 'maybeSingle']);
+    // The one other read is the town's name (SRS-212.2).
+    expect(new Set(db.calls.map((call) => call.table))).toEqual(new Set(['documents', 'towns']));
   });
 
   it('reads document 7 for the id "007"', async () => {
