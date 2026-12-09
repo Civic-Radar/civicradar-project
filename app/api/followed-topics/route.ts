@@ -1,5 +1,6 @@
 import { getSupabaseClient } from '../../../lib/supabase';
 
+// SRS-101.1: load every topic in the catalog for the topic selection section.
 // SRS-101.4: save and load the topics a resident follows.
 // SRS-101.6: each topic comes with its description, shown under its name.
 // SRS-104.5: read the catalog from the database on every request, so a saved catalog change
