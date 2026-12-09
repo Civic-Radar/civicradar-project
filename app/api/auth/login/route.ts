@@ -24,14 +24,19 @@ export async function POST(request: Request) {
       return Response.json({ error: loginErrorMessage(error) }, { status: 401 });
     }
 
-    // SRS-106.2: a suspended account is denied at sign-in, and its new session is not handed out.
+    // After signInWithPassword this client sends its database requests as the signed-in
+    // user, and row level security then hides account_status and blocks the activity
+    // record. A fresh client keeps using the service role key for both.
     const userId = data?.user?.id;
-    if (userId && (await getUserAccountStatus(supabase, userId)) === 'Suspended') {
+    const database = userId ? getSupabaseClient() ?? supabase : supabase;
+
+    // SRS-106.2: a suspended account is denied at sign-in, and its new session is not handed out.
+    if (userId && (await getUserAccountStatus(database, userId)) === 'Suspended') {
       return Response.json({ error: SUSPENDED_ERROR }, { status: 403 });
     }
 
     // SRS-105.1: the sign-in is added to the account's activity history.
-    if (userId) await recordActivity(supabase, userId, 'Sign-in');
+    if (userId) await recordActivity(database, userId, 'Sign-in');
 
     return Response.json({ session: data }, { status: 200 });
   } catch (error: unknown) {
