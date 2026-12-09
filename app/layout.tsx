@@ -1,5 +1,6 @@
 import { DM_Sans, DM_Serif_Display } from 'next/font/google';
 import ElectionBanner from './components/ElectionBanner';
+import { THEME_SCRIPT } from '../lib/theme';
 import './globals.css';
 
 // Body font; the fallback stack lives in globals.css.
@@ -20,7 +21,12 @@ export const metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${dmSans.variable} ${dmSerifDisplay.variable}`}>
+    // suppressHydrationWarning: THEME_SCRIPT sets data-theme before React loads.
+    <html lang="en" className={`${dmSans.variable} ${dmSerifDisplay.variable}`} suppressHydrationWarning>
+      <head>
+        {/* Dark mode: pick the theme before the page paints, so it never flashes. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body>
         {/* Election Day reminder across the top of every page; shows only around Election Day. */}
         <ElectionBanner />

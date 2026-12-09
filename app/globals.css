@@ -52,6 +52,75 @@
   --color-info-vivid: 102 123 145; /* info #667b91 */
 }
 
+/* Dark mode (team add-on, YA): the same tokens, swapped when <html> has
+   data-theme="dark" (lib/theme.ts, ThemeToggle). Backgrounds go to deep forest
+   greens; text goes light. Filled accent backgrounds (buttons, active tabs)
+   stay a mid green under light text, while accent text is lifted to a light
+   green below so it stays readable on dark cards. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-surface: 16 24 20; /* #101814 */
+  --color-card: 24 35 29; /* #18231d */
+  --color-raised: 32 46 38; /* #202e26 */
+  --color-line: 45 62 52; /* #2d3e34 */
+  --color-line-strong: 66 86 74; /* #42564a */
+  --color-fg-faint: 132 148 137;
+  --color-fg-subtle: 140 156 145;
+  --color-fg-muted: 170 184 173; /* #aab8ad */
+  --color-fg-soft: 225 233 224;
+  --color-fg: 232 239 230; /* #e8efe6 */
+  --color-backdrop: 0 0 0;
+  --color-on-dark: 244 246 234;
+
+  --color-accent-soft: 160 208 154; /* text: #a0d09a */
+  --color-accent: 84 135 90; /* #54875a */
+  --color-accent-strong: 61 107 71; /* #3d6b47, under light text */
+  --color-accent-vivid: 120 176 120;
+  --color-accent-line: 96 150 100;
+  --color-accent-wash: 34 54 41; /* #223629 */
+  --color-lime: 196 222 140;
+
+  --color-sidebar: 22 40 31; /* #16281f, a step greener than the page */
+  --color-sidebar-muted: 160 180 165;
+  --color-sidebar-icon: 120 176 120;
+  --color-sidebar-active: 42 68 53;
+
+  --color-danger-soft: 236 145 134; /* text: #ec9186 */
+  --color-danger: 236 145 134;
+  --color-danger-vivid: 178 82 74; /* under light text */
+  --color-danger-line: 200 98 90;
+  --color-danger-wash: 58 33 31;
+  --color-warning-soft: 226 186 112;
+  --color-warning: 226 186 112;
+  --color-warning-vivid: 226 186 112;
+  --color-info-soft: 160 182 206;
+  --color-info-vivid: 160 182 206;
+}
+
+/* Accent used as text (links, labels, badges) reads as light green in dark mode. */
+:root[data-theme='dark'] .text-accent,
+:root[data-theme='dark'] .text-accent-strong,
+:root[data-theme='dark'] .hover\:text-accent:hover,
+:root[data-theme='dark'] .group:hover .group-hover\:text-accent {
+  color: rgb(160 208 154);
+}
+
+/* Search highlights: lime would glare behind light text. */
+:root[data-theme='dark'] ::highlight(search-match) {
+  background-color: rgb(var(--color-accent-strong));
+  color: rgb(var(--color-on-dark));
+}
+
+/* Switching themes fades colors for a moment instead of snapping (applyTheme
+   adds theme-fade for 300ms). Skipped for reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  html.theme-fade body,
+  html.theme-fade body * {
+    transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease, fill 0.25s ease, stroke 0.25s ease !important;
+  }
+}
+
 html, body {
   min-height: 100%;
 }

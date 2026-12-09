@@ -13,7 +13,7 @@ const LABEL = 'text-xs font-semibold uppercase tracking-[0.14em] text-fg-muted';
 // The colors of each vote value.
 const VOTE_CLASS: Record<string, string> = {
   Yes: 'bg-accent-wash text-accent-strong',
-  No: 'bg-[#f6e3df] text-[#8a3a2c]',
+  No: 'bg-danger-wash text-danger-soft',
 };
 
 // SRS-505.1: the official's role. SRS-505.2: their recorded votes when the town's

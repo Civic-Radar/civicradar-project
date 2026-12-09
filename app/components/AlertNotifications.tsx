@@ -337,7 +337,7 @@ function BellButton({ tone, notifications }: { tone: "light" | "dark"; notificat
       : `text-sidebar-muted hover:bg-sidebar-active hover:text-on-dark ${open ? "bg-sidebar-active text-on-dark" : ""}`;
   const badgeTone =
     tone === "light"
-      ? "-right-1 -top-1 border-2 border-card bg-accent text-white"
+      ? "-right-1 -top-1 border-2 border-card bg-accent text-on-dark"
       : "right-0 top-0.5 bg-lime text-sidebar";
 
   return (

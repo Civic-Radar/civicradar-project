@@ -26,6 +26,7 @@ import { useIsAdministrator } from "../admin/retrieval/useIsAdministrator";
 import SidebarBranch from "./art/SidebarBranch";
 import { AlertsBell, useAlertNotifications } from "./AlertNotifications";
 import { badgeText } from "../../lib/alerts";
+import ThemeToggle from "./ThemeToggle";
 import { endServerSession } from "../../lib/signOut";
 
 // `also` lists other pages that belong to the same item, so it stays highlighted
@@ -136,6 +137,7 @@ function LogOutButton({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <div className="relative z-10 mt-3 border-t border-sidebar-active pt-3">
+      <ThemeToggle />
       <button
         type="button"
         onClick={logOut}
