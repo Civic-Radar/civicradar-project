@@ -1,6 +1,8 @@
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
+  // Compile JSX the way Next.js does, so a test can render a component without importing React.
+  esbuild: { jsx: 'automatic' },
   test: {
     environment: 'node',
     globals: true,
