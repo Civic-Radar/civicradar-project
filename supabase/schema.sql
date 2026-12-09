@@ -906,6 +906,64 @@ create table user_followed_meetings (
   primary key (user_id, meeting_id)
 );
 
+-- View: effective_followed_towns
+-- Reviewed by: KJ (Kailun Ju)
+-- Supports: SRS-108.2, SRS-108.4
+-- Purpose: Every town a user follows: the towns they follow themselves
+--          (user_followed_towns) and the towns shared by the organization they
+--          are a member of (organization_followed_towns, UR-108), once each.
+--          Membership is read on every query, so a member removed from the
+--          organization stops following its shared towns at once, and their
+--          own follows stay (SRS-108.4). The matching and alert functions read
+--          follows from here, so shared towns count as followed everywhere.
+-- Supabase: security_invoker, so it never reads more than its caller may.
+create view public.effective_followed_towns
+with
+  (security_invoker = true) as
+select
+  uft.user_id,
+  uft.town_id
+from
+  user_followed_towns uft
+union
+select
+  om.user_id,
+  oft.town_id
+from
+  organization_members om
+  join organization_followed_towns oft on oft.organization_id = om.organization_id;
+
+-- Supabase: only the API routes (service role) may read it, never the anon key.
+revoke all on public.effective_followed_towns from public, anon, authenticated;
+
+grant select on public.effective_followed_towns to service_role;
+
+-- View: effective_followed_topics
+-- Reviewed by: KJ (Kailun Ju)
+-- Supports: SRS-108.2, SRS-108.4
+-- Purpose: Every topic a user follows, personally or through their
+--          organization, once each; the same rule as effective_followed_towns.
+create view public.effective_followed_topics
+with
+  (security_invoker = true) as
+select
+  uftp.user_id,
+  uftp.topic_id
+from
+  user_followed_topics uftp
+union
+select
+  om.user_id,
+  oftp.topic_id
+from
+  organization_members om
+  join organization_followed_topics oftp on oftp.organization_id = om.organization_id;
+
+-- Supabase: only the API routes (service role) may read it, never the anon key.
+revoke all on public.effective_followed_topics from public, anon, authenticated;
+
+grant select on public.effective_followed_topics to service_role;
+
 -- Function: match_meetings_for_user
 -- Reviewed by: EG (Erick Gonzalez)
 -- Supports: SRS-401.1, SRS-401.2
