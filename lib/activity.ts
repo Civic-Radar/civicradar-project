@@ -13,6 +13,10 @@ export const HISTORY_LIMIT = 50;
 
 export const HISTORY_LOAD_ERROR = 'Your activity history could not be loaded. Please try again.';
 
+// SRS-105.4, KJ, Activity history privacy
+// A signed-in resident can see only their own activity history.
+export const HISTORY_PRIVACY_ERROR = 'You can only view your own activity history.';
+
 // SRS-105.3, KJ, Activity timestamp
 // The date and time of an activity record as MM/DD/YYYY h:mm AM/PM, for example
 // 09/20/2026 8:15 AM, in the given time zone (the viewer's own when none is given).
