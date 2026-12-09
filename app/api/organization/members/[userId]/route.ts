@@ -64,6 +64,11 @@ export async function PATCH(request: Request, { params }: { params: { userId: st
 
 // SRS-103.3: an organization administrator removes a member. Anyone else is
 // denied and the member list is unchanged.
+// SRS-108.4: removing the membership row is all it takes for the organization's
+// shared towns and topics to stop applying to the member, because followed towns
+// and topics are worked out from the current membership on every request
+// (effective_followed_towns and _topics, getMemberSharedIds). The member's own
+// follows are separate rows and are not touched.
 export async function DELETE(request: Request, { params }: { params: { userId: string } }) {
   const token = getToken(request);
   if (!token) return Response.json({ error: 'Unauthorized' }, { status: 401 });
