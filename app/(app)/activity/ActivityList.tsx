@@ -1,7 +1,10 @@
 // SRS-105.1, KJ, Activity history display
-// The account's activity records, newest first, one row per record.
+// SRS-105.2, KJ, Activity type label
+// The account's activity records, newest first, one row per record, each labeled with
+// its kind of activity.
 
 import type { ActivityRecord } from '../../../lib/activity';
+import ActivityLabel from './ActivityLabel';
 
 export default function ActivityList({ activities }: { activities: ActivityRecord[] }) {
   if (activities.length === 0) {
@@ -15,7 +18,7 @@ export default function ActivityList({ activities }: { activities: ActivityRecor
           key={activity.activity_id}
           className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line p-3 text-sm"
         >
-          <span className="font-medium text-fg">{activity.activity_type}</span>
+          <ActivityLabel type={activity.activity_type} />
           <time dateTime={activity.occurred_at} className="text-fg-muted">
             {new Date(activity.occurred_at).toLocaleString()}
           </time>
