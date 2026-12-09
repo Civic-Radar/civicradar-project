@@ -32,8 +32,9 @@ export async function GET(request: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser(token);
   if (authError || !user) return Response.json({ error: 'Invalid or expired token.' }, { status: 401 });
 
+  // Own follows and the towns shared by the user's organization (SRS-108.2, bug #1082).
   const { data: follows, error: followsError } = await supabase
-    .from('user_followed_towns')
+    .from('effective_followed_towns')
     .select('town_id')
     .eq('user_id', user.id);
 

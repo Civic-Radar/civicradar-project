@@ -20,7 +20,7 @@ const db = vi.hoisted(() => ({
 // like the database, so the route gets the documents newest retrieved first.
 vi.mock('../../lib/supabase', () => {
   function from(table: string) {
-    const source: Row[] = ({ user_followed_towns: db.follows, documents: db.documents, towns: db.towns, meetings: db.meetings } as Record<string, Row[]>)[table];
+    const source: Row[] = ({ effective_followed_towns: db.follows, documents: db.documents, towns: db.towns, meetings: db.meetings } as Record<string, Row[]>)[table];
     if (!source) throw new Error(`No table ${table}`);
     let columns: string[] = [];
     const filters: ((row: Row) => boolean)[] = [];

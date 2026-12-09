@@ -21,7 +21,7 @@ const db = vi.hoisted(() => ({
 vi.mock('../../lib/supabase', () => {
   function from(table: string) {
     db.tablesRead.push(table);
-    const source: Row[] = ({ user_followed_towns: db.follows, documents: db.documents, towns: db.towns, meetings: db.meetings } as Record<string, Row[]>)[table];
+    const source: Row[] = ({ effective_followed_towns: db.follows, documents: db.documents, towns: db.towns, meetings: db.meetings } as Record<string, Row[]>)[table];
     if (!source) throw new Error(`No table ${table}`);
     let columns: string[] = [];
     const filters: ((row: Row) => boolean)[] = [];
@@ -176,7 +176,7 @@ describe('GET /api/documents?scope=all (SRS-213.2)', () => {
   it('reads the towns once, with the names and time zones for every entry', async () => {
     const { body } = await list('?scope=all');
 
-    expect(db.tablesRead).toEqual(['user_followed_towns', 'towns', 'documents', 'meetings']);
+    expect(db.tablesRead).toEqual(['effective_followed_towns', 'towns', 'documents', 'meetings']);
     const six = body.documents.find((row: { document_id: number }) => row.document_id === 6);
     expect(six).toMatchObject({ town_name: 'Town B', meeting_time_zone: 'America/New_York', meeting_start_at: '2026-09-06T23:00:00+00:00' });
   });

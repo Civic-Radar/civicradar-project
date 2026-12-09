@@ -20,7 +20,7 @@ vi.mock('../../lib/supabase', () => ({
     },
     // The user follows Salem (town 1); SRS-301.8 lists only followed towns' documents.
     from: vi.fn((table: string) => {
-      if (table === 'user_followed_towns') {
+      if (table === 'effective_followed_towns') {
         const follows = { select: vi.fn(() => follows), eq: vi.fn(async () => ({ data: [{ town_id: 1 }], error: null })) };
         return follows;
       }
