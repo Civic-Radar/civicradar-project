@@ -91,3 +91,40 @@ export async function saveSharedFollows(
   }
   return 'saved';
 }
+
+// SRS-108.3, KJ, Shared follows display
+// The towns or topics shared by the organization the user is a member of; an empty
+// set when they are in no organization, and null when they could not be read.
+export async function getMemberSharedIds(
+  supabase: SupabaseClient,
+  userId: string,
+  kind: 'towns' | 'topics',
+): Promise<Set<number> | null> {
+  // A user belongs to at most one organization (organization_members is unique on user_id).
+  const { data: memberships, error: membershipError } = await supabase
+    .from('organization_members')
+    .select('organization_id')
+    .eq('user_id', userId);
+  if (membershipError) return null;
+  const membership = ((memberships ?? []) as { organization_id: number }[])[0];
+  if (!membership) return new Set();
+
+  const table = kind === 'towns' ? 'organization_followed_towns' : 'organization_followed_topics';
+  const column = kind === 'towns' ? 'town_id' : 'topic_id';
+  const { data, error } = await supabase
+    .from(table)
+    .select(column)
+    .eq('organization_id', membership.organization_id);
+  if (error) return null;
+  return new Set(((data ?? []) as Record<string, number>[]).map((row) => row[column]));
+}
+
+// The personal follows to save: what the member chose, except shared ones they do not
+// already follow personally, which stay shared only. A personal follow of a shared
+// item is kept even though the item cannot be deselected, so it still applies if the
+// member later leaves the organization (SRS-108.4).
+export function personalSelection(chosen: number[], shared: Set<number>, personal: Set<number>): number[] {
+  const kept = chosen.filter((id) => !shared.has(id) || personal.has(id));
+  for (const id of personal) if (shared.has(id) && !kept.includes(id)) kept.push(id);
+  return kept;
+}

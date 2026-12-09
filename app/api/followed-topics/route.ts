@@ -1,5 +1,6 @@
 import { getSupabaseClient } from '../../../lib/supabase';
 import { recordActivity } from '../../../lib/activity';
+import { getMemberSharedIds, personalSelection } from '../../../lib/sharedFollows';
 
 // SRS-101.1: load every topic in the catalog for the topic selection section.
 // SRS-101.4: save and load the topics a resident follows.
@@ -47,8 +48,13 @@ async function getFollowedTopicIds(supabase: SupabaseClient, userId: string): Pr
   return new Set(((data ?? []) as { topic_id: number }[]).map((row) => row.topic_id));
 }
 
-function markFollowed(topics: Topic[], followedIds: Set<number>) {
-  return topics.map((topic) => ({ ...topic, followed: followedIds.has(topic.topic_id) }));
+// SRS-108.3: a topic shared by the member's organization is followed and marked shared.
+function markFollowed(topics: Topic[], followedIds: Set<number>, sharedIds: Set<number> = new Set()) {
+  return topics.map((topic) => ({
+    ...topic,
+    followed: followedIds.has(topic.topic_id) || sharedIds.has(topic.topic_id),
+    shared: sharedIds.has(topic.topic_id),
+  }));
 }
 
 export async function GET(request: Request) {
@@ -65,7 +71,10 @@ export async function GET(request: Request) {
   const followedIds = await getFollowedTopicIds(supabase!, user.id);
   if (!followedIds) return Response.json({ error: LOAD_ERROR }, { status: 500 });
 
-  return Response.json({ topics: markFollowed(topics, followedIds) }, { status: 200 });
+  const sharedIds = await getMemberSharedIds(supabase!, user.id, 'topics');
+  if (!sharedIds) return Response.json({ error: LOAD_ERROR }, { status: 500 });
+
+  return Response.json({ topics: markFollowed(topics, followedIds, sharedIds) }, { status: 200 });
 }
 
 export async function PUT(request: Request) {
@@ -87,13 +96,13 @@ export async function PUT(request: Request) {
   if (!Array.isArray(submitted) || !submitted.every((id) => Number.isInteger(id) && id > 0)) {
     return Response.json({ error: 'topic_ids must be a list of topic ids.' }, { status: 400 });
   }
-  const topicIds = [...new Set(submitted as number[])];
+  const chosenIds = [...new Set(submitted as number[])];
 
   const topics = await getCatalogTopics(supabase!);
   if (!topics) return Response.json({ error: SAVE_ERROR }, { status: 500 });
 
   const catalogIds = new Set(topics.map((topic) => topic.topic_id));
-  if (!topicIds.every((id) => catalogIds.has(id))) {
+  if (!chosenIds.every((id) => catalogIds.has(id))) {
     return Response.json({ error: 'One or more selected topics are not available.' }, { status: 400 });
   }
 
@@ -105,6 +114,12 @@ export async function PUT(request: Request) {
     .from('user_accounts')
     .upsert({ user_id: user.id, email: user.email }, { onConflict: 'user_id', ignoreDuplicates: true });
   if (accountError) return Response.json({ error: SAVE_ERROR }, { status: 500 });
+
+  // SRS-108.3: shared topics are not saved as personal follows and cannot be deselected.
+  const sharedIds = await getMemberSharedIds(supabase!, user.id, 'topics');
+  const personalIds = await getFollowedTopicIds(supabase!, user.id);
+  if (!sharedIds || !personalIds) return Response.json({ error: SAVE_ERROR }, { status: 500 });
+  const topicIds = personalSelection(chosenIds, sharedIds, personalIds);
 
   // Add the selected topics, then remove the ones that were deselected.
   if (topicIds.length > 0) {
@@ -128,5 +143,5 @@ export async function PUT(request: Request) {
   const followedIds = await getFollowedTopicIds(supabase!, user.id);
   if (!followedIds) return Response.json({ error: SAVE_ERROR }, { status: 500 });
 
-  return Response.json({ topics: markFollowed(topics, followedIds) }, { status: 200 });
+  return Response.json({ topics: markFollowed(topics, followedIds, sharedIds) }, { status: 200 });
 }
