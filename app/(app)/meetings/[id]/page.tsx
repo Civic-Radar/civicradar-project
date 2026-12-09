@@ -133,7 +133,7 @@ function DocumentList({ documents }: { documents: MeetingDocument[] }) {
           </div>
           <div className={styles.documentInfo}>
             {document.document_type ? <DocumentTypeBadge type={document.document_type} /> : null}
-            {/* The title opens the document's detail page (SRS-203.1); "Open document" opens the source copy. */}
+            {/* The title opens the document's detail page (SRS-203.1). */}
             <p className={styles.documentTitle}>
               <Link href={`/documents/${document.document_id}`} className={styles.documentTitleLink}>
                 <TextOrNotProvided value={document.title} />
@@ -141,13 +141,11 @@ function DocumentList({ documents }: { documents: MeetingDocument[] }) {
             </p>
           </div>
           <div className={styles.documentSource}>
-            {document.source_url ? (
-              <a href={document.source_url} target="_blank" rel="noopener noreferrer" className={styles.link}>
-                Open document
-              </a>
-            ) : (
-              <span className={styles.missing}>{NOT_PROVIDED}</span>
-            )}
+            {/* Defect #560: the stored source_url is the meeting's CivicClerk event page, not the
+                file, so "Open document" opens the document's own page, which shows the PDF (SRS-203.2). */}
+            <Link href={`/documents/${document.document_id}`} className={styles.link}>
+              Open document
+            </Link>
           </div>
         </li>
       ))}
@@ -201,19 +199,17 @@ function AgendaTimeline({ items }: { items: AgendaItem[] }) {
   );
 }
 
-// The official agenda for reference: the source copy of the meeting's Agenda
-// document, or its page here when the source link is missing.
+// The official agenda for reference: the meeting's Agenda document, opened on its
+// own page, which shows the PDF (SRS-203.2). Defect #560: the stored source_url is
+// the meeting's CivicClerk event page, not the agenda, so it isn't used here.
 function OfficialAgendaLink({ documents }: { documents: MeetingDocument[] }) {
   const agenda = documents.find((document) => document.document_type === 'Agenda');
   if (!agenda) return null;
-  const className = 'inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-accent hover:underline';
-  return agenda.source_url ? (
-    <a href={agenda.source_url} target="_blank" rel="noopener noreferrer" className={className}>
-      View the official agenda
-      <ExternalLink className="h-4 w-4" aria-hidden="true" />
-    </a>
-  ) : (
-    <Link href={`/documents/${agenda.document_id}`} className={className}>
+  return (
+    <Link
+      href={`/documents/${agenda.document_id}`}
+      className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-accent hover:underline"
+    >
       View the official agenda
       <ArrowRight className="h-4 w-4" aria-hidden="true" />
     </Link>

@@ -28,6 +28,10 @@ import { cardClasses } from '../../components/ui/Card';
 import { DAILY_LIMIT_MESSAGE, documentTypeLabel, formatDateTime, formatFileSize, formatMeetingDate, readableDocumentName, versionLabels, withoutDates } from '../../../lib/extractions';
 import type { ExtractableDocument, Extraction } from '../../../lib/extractions';
 import { loadExtractionPage } from '../../../lib/extractionPageData';
+import {
+  INVALID_RANGE_MESSAGE, NO_DATE_RANGE, QUICK_RANGES, filterByMeetingDate, isRangeSet, isRangeValid, lastDays, noMeetingsMessage,
+  type DateRange,
+} from '../../../lib/meetingDateFilter';
 
 const MEETINGS_PER_PAGE = 8;
 
@@ -76,6 +80,8 @@ export default function ExtractPage() {
   const [extractions, setExtractions] = useState<Extraction[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [query, setQuery] = useState('');
+  // SRS-301.10: only meetings within this date range ('' = no limit).
+  const [dateRange, setDateRange] = useState<DateRange>(NO_DATE_RANGE);
   const [meetingsShown, setMeetingsShown] = useState(MEETINGS_PER_PAGE);
 
   const [confirming, setConfirming] = useState(false);
@@ -133,15 +139,25 @@ export default function ExtractPage() {
   // While searching, every matching meeting is shown.
   const search = query.trim().toLowerCase();
   const inTown = townTab === 'all' ? documents : documents.filter((d) => d.town_id === townTab);
+  // SRS-301.10: only meetings within the selected dates.
+  const inDates = filterByMeetingDate(inTown, dateRange);
   const matching = search
-    ? inTown.filter(
+    ? inDates.filter(
         (d) => d.title.toLowerCase().includes(search) || (d.meeting?.title.toLowerCase().includes(search) ?? false),
       )
-    : inTown;
+    : inDates;
   const groups = groupByMeeting(matching);
   // Fix: which documents are the latest (amended) version and which are earlier ones.
   const versions = versionLabels(documents);
-  const shownGroups = search ? groups : groups.slice(0, meetingsShown);
+  // While searching or filtering by date, every matching meeting is shown.
+  const filtering = search !== '' || isRangeSet(dateRange);
+  const shownGroups = filtering ? groups : groups.slice(0, meetingsShown);
+  const rangeValid = isRangeValid(dateRange);
+
+  function changeDateRange(range: DateRange) {
+    setDateRange(range);
+    setMeetingsShown(MEETINGS_PER_PAGE);
+  }
   const hiddenMeetings = groups.length - shownGroups.length;
 
   // SRS-306.3: the selected document already has a Queued/Processing request.
@@ -295,6 +311,58 @@ export default function ExtractPage() {
                   className="min-h-12 w-full min-w-0 border-0 bg-transparent py-3 pr-3 text-sm text-fg outline-none placeholder:text-fg-subtle"
                 />
               </div>
+
+              {/* SRS-301.10: meeting date filter */}
+              <fieldset className="mt-3 flex flex-wrap items-end gap-x-3 gap-y-2">
+                <legend className="sr-only">Meeting date</legend>
+                <label className="flex flex-col gap-1 text-xs font-semibold text-fg-muted">
+                  From
+                  <input
+                    type="date"
+                    data-testid="meeting-date-from"
+                    value={dateRange.from}
+                    max={dateRange.to || undefined}
+                    onChange={(e) => changeDateRange({ ...dateRange, from: e.target.value })}
+                    className="min-h-9 rounded-md border border-line bg-card px-2 text-sm font-normal text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-xs font-semibold text-fg-muted">
+                  To
+                  <input
+                    type="date"
+                    data-testid="meeting-date-to"
+                    value={dateRange.to}
+                    min={dateRange.from || undefined}
+                    onChange={(e) => changeDateRange({ ...dateRange, to: e.target.value })}
+                    className="min-h-9 rounded-md border border-line bg-card px-2 text-sm font-normal text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  />
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {QUICK_RANGES.map((quick) => (
+                    <button
+                      key={quick.key}
+                      type="button"
+                      onClick={() => changeDateRange(lastDays(quick.days, new Date()))}
+                      className="inline-flex min-h-9 items-center rounded-md border border-line bg-card px-3 py-1.5 text-xs font-semibold text-fg-muted transition hover:border-line-strong hover:bg-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    >
+                      {quick.label}
+                    </button>
+                  ))}
+                  {isRangeSet(dateRange) ? (
+                    <button
+                      type="button"
+                      onClick={() => changeDateRange(NO_DATE_RANGE)}
+                      className="inline-flex min-h-9 items-center rounded-md border border-line bg-card px-3 py-1.5 text-xs font-semibold text-fg-muted transition hover:border-line-strong hover:bg-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    >
+                      All dates
+                    </button>
+                  ) : null}
+                </div>
+              </fieldset>
+              {!rangeValid ? (
+                <p role="alert" className="mt-2 text-xs font-semibold text-danger">{INVALID_RANGE_MESSAGE}</p>
+              ) : null}
+
               <p className="mt-4 text-xs leading-relaxed text-fg-muted">
                 {matching.length} {matching.length === 1 ? 'document' : 'documents'} from {groups.length}{' '}
                 {groups.length === 1 ? 'meeting' : 'meetings'}, newest first
@@ -303,7 +371,9 @@ export default function ExtractPage() {
               {matching.length === 0 ? (
                 <div className="flex min-h-[260px] flex-col items-center justify-center gap-4 px-6 py-16 text-center text-fg-muted">
                   <BookOpen aria-hidden="true" className="h-[30px] w-[30px] text-accent" />
-                  <p className="max-w-[450px] text-sm font-semibold leading-relaxed">No documents match &ldquo;{query.trim()}&rdquo;.</p>
+                  <p className="max-w-[450px] text-sm font-semibold leading-relaxed">
+                    {search ? <>No documents match &ldquo;{query.trim()}&rdquo;.</> : rangeValid ? noMeetingsMessage(dateRange) : INVALID_RANGE_MESSAGE}
+                  </p>
                 </div>
               ) : (
                 <div className="mt-4 space-y-5" role="radiogroup" aria-label="Documents">

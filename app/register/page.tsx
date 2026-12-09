@@ -38,6 +38,7 @@ export default function RegisterPage() {
     <AuthCard
       title="Create your account"
       subtitle="Follow the towns and topics you care about and get alerts about upcoming meetings."
+      story="still"
     >
       <form onSubmit={handleSubmit} className="mt-7 space-y-5">
         <label className="flex flex-col gap-2 text-sm font-semibold text-fg-soft">

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Landmark } from "lucide-react";
 import TownSquare from "./TownSquare";
+import SignInStory from "./art/SignInStory";
 import { buttonClasses } from "./ui/Button";
 import { inputClasses } from "./ui/TextField";
 
@@ -8,15 +9,19 @@ type AuthCardProps = {
   title: string;
   subtitle: string;
   children: React.ReactNode;
+  // The story above the town square (wide screens only): "play" animates it
+  // (sign-in page), "still" shows its last scene as a picture (sign-up page).
+  story?: 'play' | 'still';
 };
 
 /**
  * Shared frame for the sign-in and sign-up pages, built from the shared
  * Button and TextField styles. The landing page's town square drawing sits in
  * a panel beside the form on wide screens and in a short strip above it on
- * smaller ones.
+ * smaller ones. With story, the sign-in story plays (or, on the sign-up page,
+ * stands still on its last scene) above the town square on wide screens.
  */
-export default function AuthCard({ title, subtitle, children }: AuthCardProps) {
+export default function AuthCard({ title, subtitle, children, story }: AuthCardProps) {
   return (
     <main className="flex min-h-screen flex-col bg-card text-fg lg:flex-row">
       <div className="flex flex-1">
@@ -40,14 +45,14 @@ export default function AuthCard({ title, subtitle, children }: AuthCardProps) {
       </div>
 
       {/* Town square art: a strip above the form below 1024px, a panel beside it from 1024px up. */}
-      <div
-        aria-hidden="true"
-        className="relative order-first h-40 shrink-0 border-b border-line bg-accent-wash sm:h-48 lg:order-last lg:h-auto lg:w-[46%] lg:border-b-0 lg:border-l"
-      >
-        <p className="absolute inset-x-10 top-10 hidden font-display text-2xl leading-snug text-fg/85 lg:block">
+      <div className="relative order-first h-40 shrink-0 border-b border-line bg-accent-wash sm:h-48 lg:order-last lg:h-auto lg:w-[46%] lg:border-b-0 lg:border-l">
+        <p aria-hidden="true" className="absolute inset-x-10 top-10 hidden font-display text-2xl leading-snug text-fg/85 lg:block">
           Every town decision, in one place.
         </p>
         <TownSquare variant="panel" className="pointer-events-none absolute inset-0 h-full w-full" />
+        {story ? <SignInStory variant={story} className="absolute inset-x-6 top-28 z-10 hidden lg:block" /> : null}
+        {/* Below 1024px the panel is a short strip: only the captions, above the town hall. */}
+        {story === 'play' ? <SignInStory variant="compact" className="absolute inset-x-4 top-3 z-10 lg:hidden" /> : null}
       </div>
     </main>
   );

@@ -486,3 +486,68 @@ export function parseSeenAlertIds(body: unknown): number[] | null {
   if (!ids.every((id) => typeof id === 'number' && Number.isSafeInteger(id) && id > 0)) return null;
   return Array.from(new Set(ids as number[]));
 }
+
+// ---------------------------------------------------------------------------
+// SRS-405.7: alert notifications. The bell in the top bar shows how many
+// alerts are unseen and lists the newest ones. Pure: the caller passes the
+// alerts and the current time.
+// ---------------------------------------------------------------------------
+
+// One alert in the notification panel: its meeting first, then what happened.
+export type NotificationItem = {
+  id: number;
+  kind: AlertKind; // colours the headline the same way as the Alerts page
+  meeting: string; // meetingLabel: the title, or the town and start time when untitled
+  headline: string; // "Start time changed"
+  detail: string | null; // one short line about it
+  href: string; // where opening it goes on the Alerts page
+};
+
+export type NotificationSummary = {
+  count: number; // unseen alerts, the same number the Alerts page lists as unseen
+  ids: number[]; // every unseen alert, for "Mark all as seen"
+  items: NotificationItem[]; // the newest unseen alerts, at most the limit given
+};
+
+export const NOTIFICATION_LIMIT = 5;
+
+/** Where an alert is on the Alerts page. Each alert has its own anchor, seen or not. */
+export function alertHref(alertId: number): string {
+  return `/alerts#alert-${alertId}`;
+}
+
+// One short line under the headline: a change's new and old values, a new
+// material's title, or when and where an upcoming meeting is.
+function notificationDetail(view: AlertView): string | null {
+  if (view.change) return `Now ${view.change.current}, was ${view.change.previous}`;
+  if (view.record) return view.record.materialTitle;
+  if (view.detail) return view.detail;
+  return view.meetingStart ? `${view.town} · ${view.meetingStart}` : view.town;
+}
+
+/**
+ * What the bell shows. An alert counts while it is unseen, except an
+ * upcoming-meeting alert whose meeting's day is over, which the Alerts page
+ * leaves out too. Items keep the newest-first order the API gives.
+ */
+export function notificationSummary(views: AlertView[], now: Date, limit = NOTIFICATION_LIMIT): NotificationSummary {
+  const unseen = views.filter((v) => !v.seen && (v.kind !== 'upcoming' || isUpcoming(v, now)));
+  return {
+    count: unseen.length,
+    ids: unseen.map((v) => v.id),
+    items: unseen.slice(0, Math.max(0, limit)).map((v) => ({
+      id: v.id,
+      kind: v.kind,
+      meeting: meetingLabel(v),
+      headline: v.headline,
+      detail: notificationDetail(v),
+      href: alertHref(v.id),
+    })),
+  };
+}
+
+/** The number on the bell's badge: nothing at zero, "99+" past 99. */
+export function badgeText(count: number): string | null {
+  if (count <= 0) return null;
+  return count > 99 ? '99+' : String(count);
+}

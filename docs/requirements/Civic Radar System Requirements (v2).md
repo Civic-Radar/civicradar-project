@@ -932,6 +932,12 @@ Traces to: UR-301
 
 Traces to: UR-301
 
+**SRS-301.10, AO, Meeting date filter.** The system shall list only the documents whose meeting date falls within the date range the user selects on the extraction request page.
+
+**Acceptance Criteria:** Given the user sets a From and To date, When the document list is shown, Then only documents whose meeting date is on or between those dates are listed.
+
+Traces to: UR-301
+
 ## **UR-302 — View Extracted Details**
 
 **UR-302, AO — View extracted details.** As a user, I want to see each extracted official’s name, title, role, and available contact information, so that I can understand who they are and how to reach them.
@@ -1450,6 +1456,12 @@ Traces to: UR-405
 **SRS-405.6, EG, Mark alerts as seen.** The system shall record the date and time a resident marks an in-app alert as seen, and list that alert apart from the resident's unseen alerts on the Alerts page.
 
 **Acceptance Criteria:** Given a resident has two unseen alerts about the same meeting, When the resident selects "Mark as seen" on that meeting, Then both alerts are listed under "Show 2 updates you have already seen" instead of with the unseen alerts, and stay there when the Alerts page is reloaded.
+
+Traces to: UR-405
+
+**SRS-405.7, EG, Alert notifications.** The system shall show the number of unseen in-app alerts on every signed-in page, list the resident's newest unseen alerts in a notification panel, and mark an alert as seen when the resident opens it from that panel.
+
+**Acceptance Criteria:** Given a resident has three unseen alerts, When the resident opens the bell in the top bar and selects one of them, Then the Alerts page opens on that alert's meeting, that alert is marked as seen, and the bell's count drops to 2 and stays at 2 after the page is reloaded.
 
 Traces to: UR-405
 
@@ -2039,7 +2051,7 @@ Every UR is expanded into at least one SRS requirement. Counts are in parenthese
 | UR-220 | Retrieve Meetings | MS | SRS-220.1 to SRS-220.11 (11) | — |
 | UR-221 | Keep Meeting Data Current | MS | SRS-221.1 to SRS-221.3 (3) | SRS-NFR-15 |
 | UR-222 | Report Source Check Status | MS | SRS-222.1 to SRS-222.3 (3) | — |
-| UR-301 | Request Contact Extraction | AO | SRS-301.1 to SRS-301.8 (8) | — |
+| UR-301 | Request Contact Extraction | AO | SRS-301.1 to SRS-301.8, SRS-301.10 (9) | — |
 | UR-302 | View Extracted Details | AO | SRS-302.1 to SRS-302.4 (4) | — |
 | UR-303 | Identify the Source Document | AO | SRS-303.1 to SRS-303.4 (4) | — |
 | UR-304 | View Saved Extraction | AO | SRS-304.1 to SRS-304.3 (3) | — |
@@ -2054,7 +2066,7 @@ Every UR is expanded into at least one SRS requirement. Counts are in parenthese
 | UR-402 | Get Notified Before a Meeting | EG | SRS-402.1 to SRS-402.7 (6) | SRS-NFR-1 |
 | UR-403 | Get Notified When Meeting Records Are Available | EG | SRS-403.1 to SRS-403.2 (2) | — |
 | UR-404 | Follow a Specific Meeting | EG | SRS-404.1 to SRS-404.10 (8) | — |
-| UR-405 | Avoid Duplicate Alerts | EG | SRS-405.1 to SRS-405.6 (6) | — |
+| UR-405 | Avoid Duplicate Alerts | EG | SRS-405.1 to SRS-405.7 (7) | — |
 | UR-406 | Choose When I Receive Emails | EG | SRS-406.1 to SRS-406.3 (3) | SRS-NFR-2 |
 | UR-407 | Pause or Stop Emails | EG | SRS-407.1 to SRS-407.6 (6) | — |
 | UR-408 | Get a Weekly Meeting Summary | EG | SRS-408.1 to SRS-408.12 (12) | SRS-NFR-3 |

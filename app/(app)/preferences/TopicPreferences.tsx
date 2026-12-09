@@ -2,14 +2,16 @@
 
 // SRS-101.5: the topic selection section shows every topic in the catalog.
 // SRS-101.4: residents select topics and save them as their followed topics.
+// SRS-101.6: each topic shows its description under its name.
 
 import { Leaf } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { alertClasses } from '../../components/ui/Alert';
 import { buttonClasses } from '../../components/ui/Button';
 import { cardClasses } from '../../components/ui/Card';
+import TopicOption, { type TopicChoice } from './TopicOption';
 
-type Topic = { topic_id: number; name: string; followed: boolean };
+type Topic = TopicChoice;
 
 const LOAD_ERROR = 'Your followed topics could not be loaded. Please try again.';
 const SAVE_ERROR = 'Your followed topics could not be saved. Please try again.';
@@ -102,15 +104,7 @@ export default function TopicPreferences({ onSaved }: { onSaved?: () => void } =
         <ul className="mb-7 grid gap-2 xl:grid-cols-2">
           {topics.map((topic) => (
             <li key={topic.topic_id}>
-              <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-md border border-line p-3 text-sm text-fg has-[:checked]:border-line-strong has-[:checked]:bg-accent-wash/50">
-                <input
-                  type="checkbox"
-                  checked={topic.followed}
-                  onChange={() => toggleTopic(topic.topic_id)}
-                  className="h-4 w-4 shrink-0 accent-accent-strong"
-                />
-                <span className="min-w-0 break-words">{topic.name}</span>
-              </label>
+              <TopicOption topic={topic} onToggle={toggleTopic} />
             </li>
           ))}
         </ul>
