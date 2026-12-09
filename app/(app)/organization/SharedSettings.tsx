@@ -1,6 +1,7 @@
 'use client';
 
 // SRS-103.4, KJ, Shared settings restriction
+// SRS-108.1, KJ, Shared follows setup
 // The organization's shared settings: the towns and topics it shares with all of its
 // members. Every member sees them and can try to save; the server denies a member
 // without the settings permission, and the list is reloaded so it shows what is
