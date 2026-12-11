@@ -97,6 +97,7 @@ beforeEach(() => {
   steps.rowIds = ['11', '12'];
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 
 afterEach(() => {
@@ -225,8 +226,11 @@ describe('Collection result record when the run ends early (SRS-222.2)', () => {
   });
 });
 
-describe('Collection result record: what it leaves to SRS-222.3 and does not change', () => {
-  it('records nothing for a collection read in part with no failed read, and does not call it Complete', async () => {
+describe('Collection result record: what it does not change', () => {
+  // SRS-222.3: a collection read in part is Failed, never Complete (SRS-220.1). The listing
+  // client tells the run only that it is incomplete, and why is covered in
+  // partial-read-failed.test.ts.
+  it('records a collection read in part as Failed, and still returns what was read', async () => {
     const checks = createChecks();
     const source = makeSource({
       fetchMeetings: vi.fn(async (): Promise<MeetingListing> => ({ meetings: [meeting('11')], complete: false, pagesRead: 1 })),
@@ -236,7 +240,9 @@ describe('Collection result record: what it leaves to SRS-222.3 and does not cha
     const result = await run(checks, SALEM, source);
 
     expect(result).toEqual({ ok: true, saved: 1, complete: false });
-    expect(checks.results()).toEqual({ 'Agenda items': 'Unsupported', Recordings: 'Unsupported' });
+    expect(checks.results()).toEqual({
+      Meetings: 'Failed', Documents: 'Failed', 'Agenda items': 'Unsupported', Recordings: 'Unsupported',
+    });
   });
 
   it('still closes the check and returns the same result when the rows cannot be written', async () => {
