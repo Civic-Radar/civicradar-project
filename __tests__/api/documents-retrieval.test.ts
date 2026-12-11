@@ -233,6 +233,11 @@ function createFakeSupabase() {
         return { upsert: async () => ({ data: null, error: null }) };
       }
 
+      // The collection results written when the check ends (SRS-222.2), without assertions here.
+      if (table === 'source_check_collections') {
+        return { insert: async () => ({ data: null, error: null }) };
+      }
+
       throw new Error(`Unexpected table: ${table}`);
     },
     storage: {
