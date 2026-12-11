@@ -245,14 +245,14 @@ describe('Summary progress page (SRS-217.1)', () => {
     expect(paragraphs(markup)).toContain('Summarized: 0');
   });
 
-  it('shows the completed and pending counts but not the failed count yet (SRS-217.3)', () => {
+  it('shows the completed, pending and failed counts, each on its own line (SRS-217.2, SRS-217.3)', () => {
     hooks.progress = { status: 'loaded', progress: { complete: 40, pending: 7, failed: 3 } };
 
-    const text = renderPage(SummaryProgressPage).replace(/<[^>]+>/g, ' ');
-
-    expect(text).toContain('Summarized: 40');
-    expect(text).toContain('Pending: 7');
-    expect(text).not.toMatch(/\bFailed\b/);
+    expect(paragraphs(renderPage(SummaryProgressPage)).filter((line) => /^(Summarized|Pending|Failed):/.test(line))).toEqual([
+      'Summarized: 40',
+      'Pending: 7',
+      'Failed: 3',
+    ]);
   });
 
   it('shows no count while loading, and the fixed messages when signed out or the load fails', () => {
