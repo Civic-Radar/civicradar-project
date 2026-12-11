@@ -1,6 +1,7 @@
 'use client';
 
 // SRS-217.1, MS, Completed summary count
+// SRS-217.2, MS, Pending summary count
 
 import Alert from '../../components/ui/Alert';
 import Card from '../../components/ui/Card';
@@ -51,9 +52,13 @@ function SummaryProgress() {
         ) : state.status === 'loadFailed' ? (
           <Alert tone="error" role="alert">Summarization progress could not be loaded. Please try again.</Alert>
         ) : (
-          // SRS-217.1: the number of documents with summary status Complete, on its own line.
-          // 0 shows as 0, never blank.
-          <p className="text-lg font-semibold text-fg">{`Summarized: ${state.progress.complete}`}</p>
+          // Each count is on its own line, and 0 shows as 0, never blank.
+          <div className="space-y-2">
+            {/* SRS-217.1: the number of documents with summary status Complete. */}
+            <p className="text-lg font-semibold text-fg">{`Summarized: ${state.progress.complete}`}</p>
+            {/* SRS-217.2: the number of documents with summary status Pending. */}
+            <p className="text-lg font-semibold text-fg">{`Pending: ${state.progress.pending}`}</p>
+          </div>
         )}
       </Card>
     </AdminShell>

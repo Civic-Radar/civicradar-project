@@ -245,12 +245,13 @@ describe('Summary progress page (SRS-217.1)', () => {
     expect(paragraphs(markup)).toContain('Summarized: 0');
   });
 
-  it('shows only the completed count, not the pending or failed counts (SRS-217.2, SRS-217.3)', () => {
+  it('shows the completed and pending counts but not the failed count yet (SRS-217.3)', () => {
     hooks.progress = { status: 'loaded', progress: { complete: 40, pending: 7, failed: 3 } };
 
     const text = renderPage(SummaryProgressPage).replace(/<[^>]+>/g, ' ');
 
-    expect(text).not.toMatch(/\bPending\b/);
+    expect(text).toContain('Summarized: 40');
+    expect(text).toContain('Pending: 7');
     expect(text).not.toMatch(/\bFailed\b/);
   });
 
