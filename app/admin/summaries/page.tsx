@@ -2,6 +2,7 @@
 
 // SRS-217.1, MS, Completed summary count
 // SRS-217.2, MS, Pending summary count
+// SRS-217.3, MS, Failed summary count
 
 import Alert from '../../components/ui/Alert';
 import Card from '../../components/ui/Card';
@@ -58,6 +59,8 @@ function SummaryProgress() {
             <p className="text-lg font-semibold text-fg">{`Summarized: ${state.progress.complete}`}</p>
             {/* SRS-217.2: the number of documents with summary status Pending. */}
             <p className="text-lg font-semibold text-fg">{`Pending: ${state.progress.pending}`}</p>
+            {/* SRS-217.3: the number of documents with summary status Failed. */}
+            <p className="text-lg font-semibold text-fg">{`Failed: ${state.progress.failed}`}</p>
           </div>
         )}
       </Card>
