@@ -21,7 +21,7 @@ const db = vi.hoisted(() => ({
 vi.mock('../../lib/supabase', () => {
   function from(table: string) {
     db.tablesRead.push(table);
-    const source: Row[] = ({ user_followed_towns: db.follows, documents: db.documents, towns: db.towns, meetings: db.meetings } as Record<string, Row[]>)[table];
+    const source: Row[] = ({ effective_followed_towns: db.follows, documents: db.documents, towns: db.towns, meetings: db.meetings } as Record<string, Row[]>)[table];
     if (!source) throw new Error(`No table ${table}`);
     let columns: string[] = [];
     const filters: ((row: Row) => boolean)[] = [];
@@ -108,7 +108,7 @@ describe('GET /api/documents: follows_towns (SRS-201.3)', () => {
 
     expect(status).toBe(200);
     expect(body).toEqual({ documents: [], follows_towns: false });
-    expect(db.tablesRead).toEqual(['user_followed_towns']);
+    expect(db.tablesRead).toEqual(['effective_followed_towns']);
   });
 
   it('returns follows_towns true for a user who follows one town', async () => {

@@ -18,7 +18,7 @@ const db = vi.hoisted(() => ({
 
 vi.mock('../../lib/supabase', () => {
   const COLUMNS: Record<string, string[]> = {
-    user_followed_towns: ['user_id', 'town_id'],
+    effective_followed_towns: ['user_id', 'town_id'],
     documents: [
       'document_id', 'meeting_id', 'town_id', 'source_file_id', 'title', 'document_type', 'source_url',
       'storage_path', 'mime_type', 'file_size_bytes', 'file_sha256', 'retrieved_at', 'baselined_at',
@@ -349,8 +349,8 @@ describe('GET /api/documents: which documents are listed (SRS-201.1)', () => {
     expect(await response.json()).toEqual({ documents: [], follows_towns: false });
     expect(callsTo('documents')).toEqual([]);
     expect(db.calls.map((call) => `${call.table}.${call.method}`)).toEqual([
-      'user_followed_towns.select',
-      'user_followed_towns.eq',
+      'effective_followed_towns.select',
+      'effective_followed_towns.eq',
     ]);
   });
 
@@ -364,7 +364,7 @@ describe('GET /api/documents: which documents are listed (SRS-201.1)', () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ documents: ids.map(listed), follows_towns: true });
-    expect(callsTo('user_followed_towns', 'eq')[0].args).toEqual(['user_id', userId]);
+    expect(callsTo('effective_followed_towns', 'eq')[0].args).toEqual(['user_id', userId]);
   });
 
   it('ignores a user_id in the query string', async () => {
@@ -374,8 +374,8 @@ describe('GET /api/documents: which documents are listed (SRS-201.1)', () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ documents: TOWN_A_IDS.map(listed), follows_towns: true });
-    expect(callsTo('user_followed_towns', 'eq')).toEqual([
-      { table: 'user_followed_towns', method: 'eq', args: ['user_id', USER] },
+    expect(callsTo('effective_followed_towns', 'eq')).toEqual([
+      { table: 'effective_followed_towns', method: 'eq', args: ['user_id', USER] },
     ]);
   });
 });
@@ -387,8 +387,8 @@ describe('GET /api/documents: what the route asks the database', () => {
     await list();
 
     expect(db.calls.map((call) => `${call.table}.${call.method}`)).toEqual([
-      'user_followed_towns.select',
-      'user_followed_towns.eq',
+      'effective_followed_towns.select',
+      'effective_followed_towns.eq',
       'documents.select',
       'documents.in',
       'documents.order',
@@ -398,8 +398,8 @@ describe('GET /api/documents: what the route asks the database', () => {
       'meetings.select',
       'meetings.in',
     ]);
-    expect(callsTo('user_followed_towns', 'select')[0].args).toEqual([SELECTED_FOLLOWS]);
-    expect(callsTo('user_followed_towns', 'eq')[0].args).toEqual(['user_id', USER]);
+    expect(callsTo('effective_followed_towns', 'select')[0].args).toEqual([SELECTED_FOLLOWS]);
+    expect(callsTo('effective_followed_towns', 'eq')[0].args).toEqual(['user_id', USER]);
     expect(callsTo('documents', 'select')[0].args).toEqual([SELECTED_DOCUMENTS]);
     expect(callsTo('meetings', 'select')[0].args).toEqual([SELECTED_MEETINGS]);
   });
@@ -525,7 +525,7 @@ describe('GET /api/documents: signed out and configuration', () => {
 describe('GET /api/documents: read errors', () => {
   it('returns a fixed message, not the database error, and skips documents when the follows read fails', async () => {
     follow(USER, SALEM);
-    db.failures.user_followed_towns = dbError;
+    db.failures.effective_followed_towns = dbError;
 
     const response = await list();
     const text = await response.text();
@@ -534,7 +534,7 @@ describe('GET /api/documents: read errors', () => {
     expect(JSON.parse(text)).toEqual({ error: LOAD_ERROR });
     expect(text).not.toContain(dbError.message);
     expect(text).not.toContain('42P01');
-    expect(callsTo('user_followed_towns', 'select')).toHaveLength(1);
+    expect(callsTo('effective_followed_towns', 'select')).toHaveLength(1);
     expect(callsTo('documents')).toEqual([]);
   });
 
@@ -549,7 +549,7 @@ describe('GET /api/documents: read errors', () => {
     expect(JSON.parse(text)).toEqual({ error: LOAD_ERROR });
     expect(text).not.toContain(dbError.message);
     expect(text).not.toContain('42P01');
-    expect(callsTo('user_followed_towns', 'select')).toHaveLength(1);
+    expect(callsTo('effective_followed_towns', 'select')).toHaveLength(1);
     expect(callsTo('documents', 'select')).toHaveLength(1);
   });
 

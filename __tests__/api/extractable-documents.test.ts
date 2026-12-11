@@ -20,7 +20,7 @@ vi.mock('../../lib/supabase', () => ({
   getSupabaseClient: vi.fn(() => ({
     auth: { getUser: vi.fn(async () => ({ data: { user: { id: 'user-a' } }, error: null })) },
     from: vi.fn((table: string) => {
-      if (table === 'user_followed_towns') {
+      if (table === 'effective_followed_towns') {
         const q = { select: vi.fn(() => q), eq: vi.fn(async () => ({ data: follows, error: null })) };
         return q;
       }

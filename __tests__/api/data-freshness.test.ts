@@ -117,7 +117,7 @@ describe('Last check time display (SRS-102.1)', () => {
         { town_id: BEVERLY, name: 'Beverly', meeting_time_zone: 'America/New_York', removed_at: null },
         { town_id: LYNN, name: 'Lynn', meeting_time_zone: 'America/New_York', removed_at: null },
       ],
-      user_followed_towns: [{ user_id: 'resident-1', town_id: SALEM }],
+      effective_followed_towns: [{ user_id: 'resident-1', town_id: SALEM }],
       source_checks: [],
       source_check_collections: [],
     };
@@ -148,7 +148,7 @@ describe('Last check time display (SRS-102.1)', () => {
   });
 
   it('shows each followed town with its own time, sorted by name', async () => {
-    db.tables.user_followed_towns.push({ user_id: 'resident-1', town_id: BEVERLY });
+    db.tables.effective_followed_towns.push({ user_id: 'resident-1', town_id: BEVERLY });
     addCheck(1, SALEM, '2026-09-23T18:00:00.000Z');
     addCheck(2, BEVERLY, '2026-09-22T13:30:00.000Z');
 
@@ -159,7 +159,7 @@ describe('Last check time display (SRS-102.1)', () => {
   });
 
   it('leaves out towns the resident does not follow and towns removed from the catalog', async () => {
-    db.tables.user_followed_towns.push({ user_id: 'resident-1', town_id: BEVERLY });
+    db.tables.effective_followed_towns.push({ user_id: 'resident-1', town_id: BEVERLY });
     db.tables.towns[1].removed_at = '2026-09-01T00:00:00.000Z';
     addCheck(1, LYNN, '2026-09-23T18:00:00.000Z');
 
@@ -173,7 +173,7 @@ describe('Last check time display (SRS-102.1)', () => {
   });
 
   it('returns an empty list when the resident follows no towns', async () => {
-    db.tables.user_followed_towns = [];
+    db.tables.effective_followed_towns = [];
 
     expect(await freshness()).toEqual([]);
   });
@@ -206,7 +206,7 @@ describe('Failed check label (SRS-102.2)', () => {
         { town_id: SALEM, name: 'Salem', meeting_time_zone: 'America/New_York', removed_at: null },
         { town_id: BEVERLY, name: 'Beverly', meeting_time_zone: 'America/New_York', removed_at: null },
       ],
-      user_followed_towns: [{ user_id: 'resident-1', town_id: SALEM }],
+      effective_followed_towns: [{ user_id: 'resident-1', town_id: SALEM }],
       source_checks: [],
       source_check_collections: [],
     };
@@ -243,7 +243,7 @@ describe('Failed check label (SRS-102.2)', () => {
   });
 
   it('marks only the town whose most recent check failed', async () => {
-    db.tables.user_followed_towns.push({ user_id: 'resident-1', town_id: BEVERLY });
+    db.tables.effective_followed_towns.push({ user_id: 'resident-1', town_id: BEVERLY });
     addCheck(1, SALEM, '2026-09-23T21:00:00.000Z', ['Failed']);
     addCheck(2, BEVERLY, '2026-09-23T21:00:00.000Z');
 
@@ -263,7 +263,7 @@ describe('No new information label (SRS-102.3)', () => {
         { town_id: SALEM, name: 'Salem', meeting_time_zone: 'America/New_York', removed_at: null },
         { town_id: BEVERLY, name: 'Beverly', meeting_time_zone: 'America/New_York', removed_at: null },
       ],
-      user_followed_towns: [{ user_id: 'resident-1', town_id: SALEM }],
+      effective_followed_towns: [{ user_id: 'resident-1', town_id: SALEM }],
       source_checks: [],
       source_check_collections: [],
     };
@@ -307,7 +307,7 @@ describe('No new information label (SRS-102.3)', () => {
   });
 
   it('marks each followed town on its own', async () => {
-    db.tables.user_followed_towns.push({ user_id: 'resident-1', town_id: BEVERLY });
+    db.tables.effective_followed_towns.push({ user_id: 'resident-1', town_id: BEVERLY });
     addCheck(1, SALEM, '2026-09-23T18:00:00.000Z', ['Complete'], false);
     addCheck(2, BEVERLY, '2026-09-23T18:00:00.000Z', ['Complete'], true);
 

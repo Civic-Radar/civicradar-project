@@ -36,7 +36,7 @@ vi.mock('../../app/(app)/documents/useDocuments', () => ({
 vi.mock('../../lib/supabase', () => {
   function from(table: string) {
     const tables: Record<string, Row[]> = {
-      user_followed_towns: db.follows,
+      effective_followed_towns: db.follows,
       documents: db.documents,
       towns: db.towns,
       meetings: db.meetings,

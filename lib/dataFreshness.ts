@@ -18,8 +18,9 @@ export const CHECKS_READ_PER_TOWN = 100;
 
 // The resident's followed towns that are still in the catalog, sorted by name.
 export async function getFollowedTowns(supabase: SupabaseClient, userId: string): Promise<FollowedTown[] | null> {
+  // Own follows and the towns shared by the user's organization (SRS-108.2, bug #1082).
   const { data: follows, error: followsError } = await supabase
-    .from('user_followed_towns')
+    .from('effective_followed_towns')
     .select('town_id')
     .eq('user_id', userId);
   if (followsError) return null;
