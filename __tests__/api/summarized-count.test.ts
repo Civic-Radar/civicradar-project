@@ -269,13 +269,13 @@ describe('Summary progress page (SRS-217.1)', () => {
     expect(failed).not.toContain('Summarized');
   });
 
-  it('shows a resident "Not available." with no heading and no count', () => {
+  it('shows a resident the access-denied message with no heading and no count', () => {
     hooks.isAdministrator = false;
     hooks.progress = { status: 'loaded', progress: { complete: 40, pending: 7, failed: 3 } };
 
     const markup = renderPage(SummaryProgressPage);
 
-    expect(paragraphs(markup)).toContain('Not available.');
+    expect(markup).toContain('Access denied. Only a system administrator can view summarization progress.');
     expect(markup).not.toContain('<h1');
     expect(markup).not.toContain('Summarized');
   });

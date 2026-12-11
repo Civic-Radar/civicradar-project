@@ -94,6 +94,6 @@ describe('Summary progress page: pending count (SRS-217.2)', () => {
     const markup = render();
 
     expect(markup).not.toContain('Pending:');
-    expect(paragraphs(markup)).toContain('Not available.');
+    expect(markup).toContain('Access denied. Only a system administrator can view summarization progress.');
   });
 });

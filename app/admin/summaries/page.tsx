@@ -3,15 +3,17 @@
 // SRS-217.1, MS, Completed summary count
 // SRS-217.2, MS, Pending summary count
 // SRS-217.3, MS, Failed summary count
+// SRS-217.4, MS, Admin-only access
 
 import Alert from '../../components/ui/Alert';
 import Card from '../../components/ui/Card';
 import AdminShell from '../AdminShell';
 import { useIsAdministrator } from '../retrieval/useIsAdministrator';
+import { ACCESS_DENIED_MESSAGE } from './accessMessages';
 import { useSummaryProgress } from './useSummaryProgress';
 
-// Only a system administrator sees the summarization progress. Everyone else gets no
-// heading and no count. The progress route still enforces the role itself.
+// Only a system administrator sees the summarization progress. Everyone else gets the
+// access-denied message, no heading and no count. The progress route enforces the role itself.
 export default function SummaryProgressPage() {
   const isAdministrator = useIsAdministrator();
 
@@ -23,10 +25,12 @@ export default function SummaryProgressPage() {
     );
   }
 
+  // SRS-217.4: an access-denied message and nothing else, no heading and no count. The
+  // counts are loaded only by SummaryProgress below, so a resident's page never asks for them.
   if (!isAdministrator) {
     return (
       <AdminShell>
-        <p className="text-fg-muted">Not available.</p>
+        <Alert tone="error" role="alert">{ACCESS_DENIED_MESSAGE}</Alert>
       </AdminShell>
     );
   }
