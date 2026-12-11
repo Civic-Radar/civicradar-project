@@ -13,6 +13,10 @@ export interface SourceMeeting {
   // The reference fetchAgendaItems takes for this meeting's agenda, or null
   // when the source lists no agenda for it (SRS-220.9).
   agendaRef?: string | null;
+  // True only when the source itself marks this meeting as canceled (SRS-221.2). A
+  // meeting that is merely missing from a listing, postponed or rescheduled is not
+  // canceled. A source client that does not set it leaves the meeting not canceled.
+  isCanceled?: boolean;
 }
 
 // Common agenda item shape for one entry of a meeting's agenda (SRS-220.9).

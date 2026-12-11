@@ -86,7 +86,8 @@ async function loadBodyIds(supabase: SupabaseClient, townId: number): Promise<Ma
 
 // Saves retrieved meetings to the meetings table (SRS-220.3). Upserts on
 // (town_id, source_meeting_id) so a repeat run updates instead of adding rows.
-// Omitted values are stored as null (SRS-220.4). Returns the number of rows upserted.
+// Omitted values are stored as null (SRS-220.4). is_canceled is written from the source's own
+// mark (SRS-221.2). Returns the number of rows upserted.
 // Recording links are not stored here: runTownRetrieval stores them separately (saveRecordings), only for a town whose provides_recordings is true (SRS-220.10).
 export async function saveMeetings(
   supabase: SupabaseClient,
@@ -111,6 +112,11 @@ export async function saveMeetings(
     location: meeting.location,
     online_link: meeting.onlineLink,
     source_url: meeting.sourceUrl,
+    // True only when the source marks this meeting canceled (SRS-221.2). It is
+    // written with every listed meeting, so a meeting the source stops marking goes
+    // back to false. A meeting missing from the listing is not in these rows, so it
+    // is never changed here: being missing does not cancel it (SRS-221.3).
+    is_canceled: meeting.isCanceled === true,
     // Listed again, so it is no longer "no longer listed" (defect #498).
     unlisted_at: null,
   }));
