@@ -12,6 +12,7 @@ vi.mock('../../lib/supabase', () => ({
 vi.mock('../../lib/sources/civicclerk', () => ({
   fetchMeetings: vi.fn(),
   fetchMeetingFiles: vi.fn(),
+  fetchMeetingRecordings: vi.fn(),
   fetchAgendaItems: vi.fn(),
   downloadFile: vi.fn(),
 }));
@@ -59,7 +60,7 @@ const TOWN_ROWS: Row[] = [
   },
 ];
 
-const TOWN_COLUMNS = 'town_id, source_account_id, meeting_time_zone, provides_agenda_items';
+const TOWN_COLUMNS = 'town_id, source_account_id, meeting_time_zone, provides_agenda_items, provides_recordings';
 
 const MEETING_100: SourceMeeting = {
   sourceMeetingId: '100',

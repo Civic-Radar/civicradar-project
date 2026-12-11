@@ -40,6 +40,12 @@ export interface SourceFile {
   sizeBytes: number | null; // null when the source does not send a size
 }
 
+// Common recording shape for a link the source publishes for a meeting
+// (SRS-220.10). Source-specific field names stay inside the client.
+export interface SourceRecording {
+  recordingUrl: string; // an http(s) link, trimmed, at most 2048 characters
+}
+
 // Options a source client's file download takes (SRS-208.2). The limit always
 // comes from the caller; without maxBytes the download has no size limit.
 // onDeclaredSize is called once with the size the source declared, before the
@@ -92,4 +98,8 @@ export interface MeetingListing extends ListingProgress {
 
 export interface MeetingFilesListing extends ListingProgress {
   filesByMeeting: Map<string, SourceFile[]>; // keyed by source meeting id
+}
+
+export interface MeetingRecordingsListing extends ListingProgress {
+  recordingsByMeeting: Map<string, SourceRecording[]>; // keyed by source meeting id
 }

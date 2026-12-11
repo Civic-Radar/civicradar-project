@@ -3,6 +3,7 @@ import type {
   ListingWindow,
   MeetingFilesListing,
   MeetingListing,
+  MeetingRecordingsListing,
   SourceAgendaItem,
   SourceMeeting,
 } from '../sources/types';
@@ -11,6 +12,7 @@ import { loadMeetings, retrieveDocuments, type DownloadFile, type RetrieveDocume
 import { retrievalWindow } from './retrievalWindow';
 import { saveAgendaItems } from './saveAgendaItems';
 import { saveMeetings, type RetrievalTown } from './saveMeetings';
+import { saveRecordings } from './saveRecordings';
 
 // The source client's functions, passed in so this file stays source-agnostic.
 export interface RetrievalSource {
@@ -20,6 +22,13 @@ export interface RetrievalSource {
     maxPages: number,
     window?: ListingWindow,
   ) => Promise<MeetingFilesListing>;
+  // Called only for a town verified to provide recordings (SRS-220.10). A source
+  // without it cannot retrieve recordings: for a verified town that counts as a failed read.
+  fetchMeetingRecordings?: (
+    sourceAccountId: string,
+    maxPages: number,
+    window?: ListingWindow,
+  ) => Promise<MeetingRecordingsListing>;
   fetchAgendaItems: (sourceAccountId: string, agendaRef: string) => Promise<SourceAgendaItem[]>;
   downloadFile: DownloadFile;
 }
@@ -28,6 +37,7 @@ export interface RetrievalSource {
 export type RetrievalRunTown = RetrievalTown & {
   source_account_id: string;
   provides_agenda_items?: boolean | null;
+  provides_recordings?: boolean | null;
 };
 
 export interface RetrievalOptions {
@@ -168,6 +178,72 @@ async function retrieveAgendaItems(
   return failed;
 }
 
+// Lists and stores each listed meeting's recording links (SRS-220.10). Only called
+// for a town verified to provide recordings, so any other town makes no recording
+// request. A failed listing, meeting lookup or save is logged and the pass moves on:
+// a failed listing is never "no recordings", and nothing here stops the run. Returns
+// how many links were newly stored, how many reads or saves failed, and whether the
+// listing was complete, so the run knows whether every read succeeded.
+async function retrieveRecordings(
+  supabase: SupabaseClient,
+  town: RetrievalRunTown,
+  source: RetrievalSource,
+  maxPages: number,
+  window: ListingWindow,
+): Promise<{ stored: number; failed: number; complete: boolean }> {
+  if (!source.fetchMeetingRecordings) {
+    console.error(`Recording retrieval: town ${town.town_id} source has no recording listing`);
+    return { stored: 0, failed: 1, complete: false };
+  }
+
+  let listing: MeetingRecordingsListing;
+  try {
+    listing = await source.fetchMeetingRecordings(town.source_account_id, maxPages, window);
+  } catch (error: unknown) {
+    console.error(`Recording retrieval: town ${town.town_id} listing failed: ${errorMessage(error)}`);
+    return { stored: 0, failed: 1, complete: false };
+  }
+
+  // A meeting with no link gets no lookup and no write.
+  const withRecordings = [...listing.recordingsByMeeting].filter(([, recordings]) => recordings.length > 0);
+  if (withRecordings.length === 0) {
+    return { stored: 0, failed: 0, complete: listing.complete };
+  }
+
+  let meetingRows: Awaited<ReturnType<typeof loadMeetings>>;
+  try {
+    meetingRows = await loadMeetings(supabase, town.town_id, withRecordings.map(([sourceMeetingId]) => sourceMeetingId));
+  } catch (error: unknown) {
+    console.error(`Recording retrieval: town ${town.town_id} meeting lookup failed: ${errorMessage(error)}`);
+    return { stored: 0, failed: withRecordings.length, complete: listing.complete };
+  }
+
+  let stored = 0;
+  let failed = 0;
+  for (const [sourceMeetingId, recordings] of withRecordings) {
+    const meeting = meetingRows.get(sourceMeetingId);
+    if (!meeting) {
+      failed += 1;
+      console.error(`Recording retrieval: town ${town.town_id} meeting ${sourceMeetingId} has no meetings row, skipped`);
+      continue;
+    }
+
+    try {
+      stored += await saveRecordings(supabase, meeting.meeting_id, recordings);
+    } catch (error: unknown) {
+      failed += 1;
+      console.error(
+        `Recording retrieval: town ${town.town_id} meeting ${sourceMeetingId} failed at save: ${errorMessage(error)}`,
+      );
+    }
+  }
+
+  console.log(
+    `Recording retrieval: town ${town.town_id} stored ${stored} new links for ${withRecordings.length} meetings, failed ${failed}`,
+  );
+  return { stored, failed, complete: listing.complete };
+}
+
 // Compares the town's meetings with their baselines, records each change, and
 // advances the baselines (SRS-404.5, SRS-404.6). Called only after a run in
 // which every read succeeded; after any failed read the previous baselines
@@ -195,12 +271,15 @@ async function processSuccessfulCheck(supabase: SupabaseClient, townId: number, 
 // both passes read the whole list (SRS-220.1). Nothing is written for the
 // flag yet (SRS-222.2). However the run ends, the check row is closed
 // (SRS-222.1). changes_found is true only when the run stored at least one
-// new meeting or document and nothing failed. An incomplete listing does not
-// count as failed here (SRS-222.3). When the town's provides_agenda_items is
+// new meeting, document or recording link and nothing failed. An incomplete
+// listing does not count as failed here (SRS-222.3). When the town's provides_agenda_items is
 // true, the saved meetings' agenda items are stored before the file pass
-// (SRS-220.9); otherwise no agenda-item request is made. Only when both
-// listings were complete and no agenda listing or file download failed is the
-// check successful (Definition 10); then, after the check row is closed, the
+// (SRS-220.9); otherwise no agenda-item request is made. The same holds for
+// recordings (SRS-220.10): only when provides_recordings is true are the
+// meetings' recording links read and stored, after the agenda items; any other
+// town makes no recording request. Only when every listing was complete and no
+// agenda listing, recording read or file download failed is the check
+// successful (Definition 10); then, after the check row is closed, the
 // town's changes are recorded and its baselines advanced (SRS-404.5).
 export async function runTownRetrieval(
   supabase: SupabaseClient,
@@ -222,6 +301,7 @@ export async function runTownRetrieval(
   // changes_found false.
   let documents: RetrieveDocumentsResult | null = null;
   let agendaFailed = 0;
+  let recordings = { stored: 0, failed: 0, complete: true };
   // Set only when every read succeeded, so any earlier exit keeps the
   // previous baselines (SRS-404.9).
   let successful = false;
@@ -256,6 +336,11 @@ export async function runTownRetrieval(
       agendaFailed = await retrieveAgendaItems(supabase, town, meetingListing.meetings, source.fetchAgendaItems);
     }
 
+    // Only a town verified to provide recordings gets any recording request.
+    if (town.provides_recordings === true) {
+      recordings = await retrieveRecordings(supabase, town, source, maxPages, listingWindow);
+    }
+
     // A failed listing is never "no files". Details stay in the server log.
     let fileListing: MeetingFilesListing;
     try {
@@ -265,7 +350,7 @@ export async function runTownRetrieval(
       return { ok: false, status: 502, error: `Saved ${saved} meetings, but listing their documents failed.` };
     }
 
-    const complete = meetingListing.complete && fileListing.complete;
+    const complete = meetingListing.complete && fileListing.complete && recordings.complete;
     console.log(
       `Meeting retrieval: town ${town.town_id} read ${meetingListing.pagesRead} meeting pages and ${fileListing.pagesRead} file pages, bound ${maxPages}, complete ${complete}`,
     );
@@ -278,10 +363,11 @@ export async function runTownRetrieval(
       return { ok: false, status: 500, error: `Saved ${saved} meetings, but retrieving their documents failed.` };
     }
 
-    successful = complete && agendaFailed === 0 && documents.failed === 0;
+    successful = complete && agendaFailed === 0 && recordings.failed === 0 && documents.failed === 0;
     return { ok: true, saved, complete };
   } finally {
-    const changesFound = documents !== null && newMeetings + documents.stored > 0 && documents.failed === 0;
+    const changesFound =
+      documents !== null && newMeetings + documents.stored + recordings.stored > 0 && documents.failed === 0;
     await endCheck(supabase, town.town_id, check, changesFound, now);
     if (successful) {
       // Only a successful check may mark a meeting as no longer listed (SRS-221.3).
