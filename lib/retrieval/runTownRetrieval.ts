@@ -95,6 +95,40 @@ function endedAt(check: CheckRow, now: () => Date): string {
   return clock.getTime() > parseTimestamp(check.started_at) ? clock.toISOString() : check.started_at;
 }
 
+// The four collections a check reads, and the result recorded for each (SRS-222.2).
+// The names are those source_check_collections accepts.
+type Collection = 'Meetings' | 'Documents' | 'Agenda items' | 'Recordings';
+type CollectionResult = 'Complete' | 'Failed' | 'Unsupported';
+
+// Inserts one source_check_collections row per collection that has a result. null
+// means no result is recorded: a collection that was read in part, without a failed
+// read, which SRS-222.3 records as Failed. It is written before the check is closed, so a
+// check never shows as ended without its results. Never throws: a failure is logged
+// and the check is still closed.
+async function recordCollections(
+  supabase: SupabaseClient,
+  townId: number,
+  check: CheckRow,
+  results: Record<Collection, CollectionResult | null>,
+): Promise<void> {
+  const rows = (Object.entries(results) as [Collection, CollectionResult | null][])
+    .filter((entry): entry is [Collection, CollectionResult] => entry[1] !== null)
+    .map(([collection, result]) => ({ check_id: check.check_id, collection, result }));
+  if (rows.length === 0) {
+    return;
+  }
+
+  try {
+    const { error } = await supabase.from('source_check_collections').insert(rows);
+
+    if (error) {
+      console.error(`Source check: town ${townId} check ${check.check_id} results could not be saved: ${error.message}`);
+    }
+  } catch (error: unknown) {
+    console.error(`Source check: town ${townId} check ${check.check_id} results could not be saved: ${errorMessage(error)}`);
+  }
+}
+
 // Closes the check row with ended_at and changes_found in one update. Never
 // throws: a failure is logged and the row stays open, with both still null.
 async function endCheck(
@@ -268,12 +302,15 @@ async function processSuccessfulCheck(supabase: SupabaseClient, townId: number, 
 // passes list only the same retrieval window around now and read at most the
 // page bound. The meetings and files from every page
 // read are kept, even when a later page fails, and complete is true only when
-// both passes read the whole list (SRS-220.1). Nothing is written for the
-// flag yet (SRS-222.2). However the run ends, the check row is closed
-// (SRS-222.1). changes_found is true only when the run stored at least one
-// new meeting, document or recording link and nothing failed. An incomplete
-// listing does not count as failed here (SRS-222.3). When the town's provides_agenda_items is
-// true, the saved meetings' agenda items are stored before the file pass
+// both passes read the whole list (SRS-220.1). However the run ends, each
+// collection's result is recorded (SRS-222.2) and then the check row is closed
+// (SRS-222.1): Complete when it was read in full, Unsupported when the town does
+// not provide it, Failed when a read failed or the run ended before it. A
+// collection read in part, with no failed read, gets no result until SRS-222.3.
+// changes_found is true only when the run stored at least one new meeting,
+// document or recording link and nothing failed. An incomplete listing does
+// not count as failed here (SRS-222.3). When the town's provides_agenda_items
+// is true, the saved meetings' agenda items are stored before the file pass
 // (SRS-220.9); otherwise no agenda-item request is made. The same holds for
 // recordings (SRS-220.10): only when provides_recordings is true are the
 // meetings' recording links read and stored, after the agenda items; any other
@@ -302,6 +339,16 @@ export async function runTownRetrieval(
   let documents: RetrieveDocumentsResult | null = null;
   let agendaFailed = 0;
   let recordings = { stored: 0, failed: 0, complete: true };
+  // Each collection's result for the check record (SRS-222.2). A collection starts as
+  // Failed, "never reached", and is raised to Complete as its read finishes, so any early
+  // exit records what was not reached as Failed. One the town does not provide starts as
+  // Unsupported and stays that way. null records nothing (see recordCollections).
+  const results: Record<Collection, CollectionResult | null> = {
+    Meetings: 'Failed',
+    Documents: 'Failed',
+    'Agenda items': town.provides_agenda_items === true ? 'Failed' : 'Unsupported',
+    Recordings: town.provides_recordings === true ? 'Failed' : 'Unsupported',
+  };
   // Set only when every read succeeded, so any earlier exit keeps the
   // previous baselines (SRS-404.9).
   let successful = false;
@@ -327,6 +374,7 @@ export async function runTownRetrieval(
       const existing = await loadMeetings(supabase, town.town_id, ids);
       saved = await saveMeetings(supabase, town, meetingListing.meetings);
       newMeetings = ids.filter((id) => !existing.has(id)).length;
+      results.Meetings = meetingListing.complete ? 'Complete' : null;
     } catch (error: unknown) {
       return { ok: false, status: 500, error: errorMessage(error) };
     }
@@ -334,11 +382,13 @@ export async function runTownRetrieval(
     // Only a town verified to provide agenda items gets any agenda request.
     if (town.provides_agenda_items === true) {
       agendaFailed = await retrieveAgendaItems(supabase, town, meetingListing.meetings, source.fetchAgendaItems);
+      results['Agenda items'] = agendaFailed === 0 ? 'Complete' : 'Failed';
     }
 
     // Only a town verified to provide recordings gets any recording request.
     if (town.provides_recordings === true) {
       recordings = await retrieveRecordings(supabase, town, source, maxPages, listingWindow);
+      results.Recordings = recordings.failed > 0 ? 'Failed' : recordings.complete ? 'Complete' : null;
     }
 
     // A failed listing is never "no files". Details stay in the server log.
@@ -358,6 +408,7 @@ export async function runTownRetrieval(
     // Per-file failures are logged inside and never stop the run (SRS-208.2).
     try {
       documents = await retrieveDocuments(supabase, town.town_id, fileListing.filesByMeeting, source.downloadFile);
+      results.Documents = documents.failed > 0 ? 'Failed' : fileListing.complete ? 'Complete' : null;
     } catch (error: unknown) {
       console.error(`Document retrieval: town ${town.town_id} failed: ${errorMessage(error)}`);
       return { ok: false, status: 500, error: `Saved ${saved} meetings, but retrieving their documents failed.` };
@@ -368,6 +419,7 @@ export async function runTownRetrieval(
   } finally {
     const changesFound =
       documents !== null && newMeetings + documents.stored + recordings.stored > 0 && documents.failed === 0;
+    await recordCollections(supabase, town.town_id, check, results);
     await endCheck(supabase, town.town_id, check, changesFound, now);
     if (successful) {
       // Only a successful check may mark a meeting as no longer listed (SRS-221.3).
