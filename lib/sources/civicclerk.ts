@@ -65,6 +65,10 @@ interface CivicClerkPublishedFile {
 interface CivicClerkEvent {
   id?: number | null;
   eventName?: string | null;
+  // The town's own notice and description of the meeting. Brookline writes
+  // "CANCELLED" here, and in the name, when it cancels a meeting (SRS-221.2).
+  eventNotice?: string | null;
+  eventDescription?: string | null;
   categoryId?: number | null;
   categoryName?: string | null;
   startDateTime?: string | null;
@@ -109,6 +113,31 @@ function text(value: unknown): string | null {
   return typeof value === 'string' && value.trim() !== '' ? value : null;
 }
 
+// CivicClerk has no cancellation field. Checked against Salem's whole listing (52
+// events) and Brookline's newest 1,200 on 2026-12-10: no event field has a name about
+// cancellation, and isDeleted, isPublished and isArchived are the same on every event.
+// A town that cancels a meeting says so in text: "CANCELED" or "CANCELLED" in the
+// event name, notice or description (30 of Brookline's 1,200 events, none of Salem's 52;
+// six more Brookline events say postponed or rescheduled).
+// So a meeting counts as canceled only when one of those three says the word, as a
+// whole word: "cancellation" and "uncanceled" are not it, and neither is "postponed"
+// or "rescheduled". A negation just before it ("has not been canceled", "isn't
+// canceled") does not count. The agenda's name is not read: it names a file.
+const CANCELED_WORD = /\bcancel+ed\b/gi;
+const NEGATION_BEFORE = /(?:\bnot|\bnever|\bno longer|n['\u2019]t)\s+(?:\w+\s+){0,2}$/i;
+
+export function isMarkedCanceled(...texts: (string | null | undefined)[]): boolean {
+  for (const value of texts) {
+    if (typeof value !== 'string') continue;
+    for (const match of value.matchAll(CANCELED_WORD)) {
+      if (!NEGATION_BEFORE.test(value.slice(Math.max(0, match.index - 40), match.index))) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 function joinLocation(location: CivicClerkLocation | null | undefined): string | null {
   if (!location) {
     return null;
@@ -145,6 +174,7 @@ function toSourceMeeting(event: CivicClerkEvent, sourceAccountId: string): Sourc
     location: joinLocation(event.eventLocation),
     onlineLink: null, // CivicClerk sends no online participation link (zoomMeetingId is not a link)
     sourceUrl: portalEventUrl(sourceAccountId, sourceMeetingId),
+    isCanceled: isMarkedCanceled(event.eventName, event.eventNotice, event.eventDescription),
     agendaRef:
       event.hasAgenda === true && typeof event.agendaId === 'number' && event.agendaId > 0
         ? String(event.agendaId)
