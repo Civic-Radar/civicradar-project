@@ -5,9 +5,11 @@ import type {
   ListingWindow,
   MeetingFilesListing,
   MeetingListing,
+  MeetingRecordingsListing,
   SourceAgendaItem,
   SourceFile,
   SourceMeeting,
+  SourceRecording,
 } from './types';
 
 // All CivicClerk specifics live in this file. {code} is the town's
@@ -71,6 +73,11 @@ interface CivicClerkEvent {
   // The agenda's id, not the event id. 0 when the meeting has no agenda.
   agendaId?: number | null;
   hasAgenda?: boolean | null;
+  // The meeting's recording link: one link per event, "" when there is none. The live
+  // Brookline listing sets it together with hasMedia, and the saved Salem sample and
+  // Salem's whole live listing leave it empty (SRS-220.10). Some values carry spaces
+  // around the link.
+  externalMediaUrl?: string | null;
 }
 
 // One entry of a meeting's agenda. Sections and items share this shape, and
@@ -143,6 +150,35 @@ function toSourceMeeting(event: CivicClerkEvent, sourceAccountId: string): Sourc
         ? String(event.agendaId)
         : null,
   };
+}
+
+// The largest recording_url meeting_recordings stores (VARCHAR(2048)).
+const MAX_RECORDING_URL_LENGTH = 2048;
+
+// The event's recording link, trimmed, or none. Only a link that meeting_recordings
+// can store counts: an http(s) address within the column's length. Anything else in
+// the field is logged and skipped, so one odd value never fails the whole page.
+function toSourceRecordings(event: CivicClerkEvent, sourceMeetingId: string): SourceRecording[] {
+  const value = text(event.externalMediaUrl)?.trim();
+  if (!value) {
+    return [];
+  }
+
+  let storable = value.length <= MAX_RECORDING_URL_LENGTH;
+  if (storable) {
+    try {
+      storable = /^https?:$/i.test(new URL(value).protocol);
+    } catch {
+      storable = false;
+    }
+  }
+
+  if (!storable) {
+    console.warn(`CivicClerk meeting ${sourceMeetingId} has a recording value that is not an http(s) link, skipped`);
+    return [];
+  }
+
+  return [{ recordingUrl: value }];
 }
 
 function toDocumentType(sourceFileType: string | null): DocumentType {
@@ -310,6 +346,30 @@ export async function fetchMeetingFiles(
   );
 
   return { filesByMeeting: new Map(items), complete, pagesRead };
+}
+
+// Returns the recording link each meeting lists, keyed by source meeting id, read
+// from the same pages and with the same bound as fetchMeetings (SRS-220.10,
+// SRS-220.1), and whether the whole list was read. A meeting with no recording maps
+// to an empty list. Called only for a town verified to provide recordings. Throws
+// when the first page fails: a failed listing is never "no recordings". With a
+// window, only meetings in it are listed.
+export async function fetchMeetingRecordings(
+  sourceAccountId: string,
+  maxPages: number,
+  window?: ListingWindow,
+): Promise<MeetingRecordingsListing> {
+  const { items, complete, pagesRead } = await readEventPages(
+    sourceAccountId,
+    maxPages,
+    (event): [string, SourceRecording[]] => {
+      const sourceMeetingId = eventId(event);
+      return [sourceMeetingId, toSourceRecordings(event, sourceMeetingId)];
+    },
+    window,
+  );
+
+  return { recordingsByMeeting: new Map(items), complete, pagesRead };
 }
 
 const NAMED_ENTITIES = new Map<string, string>([
