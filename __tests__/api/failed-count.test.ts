@@ -95,6 +95,6 @@ describe('Summary progress page: failed count (SRS-217.3)', () => {
     const markup = render();
 
     expect(markup).not.toContain('Failed:');
-    expect(paragraphs(markup)).toContain('Not available.');
+    expect(markup).toContain('Access denied. Only a system administrator can view summarization progress.');
   });
 });
