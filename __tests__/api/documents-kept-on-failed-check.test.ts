@@ -144,7 +144,7 @@ function seed() {
   db.nextId = { source_checks: 1, meetings: 5000 };
   db.tables = {
     towns: [{ town_id: SALEM, name: 'Salem', source_account_id: 'salemma', meeting_time_zone: 'America/New_York', provides_agenda_items: false, provides_recordings: false, removed_at: null }],
-    user_followed_towns: [{ user_id: 'resident-1', town_id: SALEM }],
+    effective_followed_towns: [{ user_id: 'resident-1', town_id: SALEM }],
     governing_bodies: [],
     source_checks: [],
     source_check_collections: [],
@@ -287,7 +287,7 @@ describe('A scheduled check that cannot reach CivicClerk keeps the documents (SR
     await runScheduledCheck();
 
     expect(db.tables.towns).toHaveLength(1);
-    expect(db.tables.user_followed_towns).toHaveLength(1);
+    expect(db.tables.effective_followed_towns).toHaveLength(1);
     expect((await documentsPage()).every((doc) => doc.town_name === 'Salem')).toBe(true);
   });
 });
