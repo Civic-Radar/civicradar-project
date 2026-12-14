@@ -1,3 +1,4 @@
+import { readAllByIds, readAllRows } from '../../../lib/pagedRead';
 import { getAuthenticatedUser, getToken } from '../../../lib/residentAuth';
 
 // Always read the current rows; never serve a build-time snapshot.
@@ -31,12 +32,18 @@ export async function GET(request: Request) {
     return Response.json({ error: LOAD_ERROR }, { status: 500 });
   }
 
-  const { data: meetings, error: meetingsError } = await supabase
-    .from('meetings')
-    .select(
-      'meeting_id, town_id, title, source_body_name, source_start_time, start_at, location, online_link, source_url',
-    )
-    .order('start_at', { ascending: false, nullsFirst: false });
+  // Bug 1109: read in blocks, so more than 1,000 meetings are returned whole. meeting_id last makes
+  // the order total (several meetings can share a start time), so none falls between two blocks.
+  const { data: meetings, error: meetingsError } = await readAllRows((from, to) =>
+    supabase
+      .from('meetings')
+      .select(
+        'meeting_id, town_id, title, source_body_name, source_start_time, start_at, location, online_link, source_url',
+      )
+      .order('start_at', { ascending: false, nullsFirst: false })
+      .order('meeting_id', { ascending: false })
+      .range(from, to),
+  );
 
   if (meetingsError) {
     console.error(`Meetings list: could not read meetings: ${meetingsError.message}`);
@@ -47,10 +54,17 @@ export async function GET(request: Request) {
   const meetingRows = (meetings ?? []) as { meeting_id: number }[];
   const documentCounts = new Map<number, number>();
   if (meetingRows.length > 0) {
-    const { data: documents, error: documentsError } = await supabase
-      .from('documents')
-      .select('meeting_id')
-      .in('meeting_id', meetingRows.map((meeting) => meeting.meeting_id));
+    // One row per document, so this read passes 1,000 rows long before the meetings do (bug 1109).
+    const { data: documents, error: documentsError } = await readAllByIds(
+      meetingRows.map((meeting) => meeting.meeting_id),
+      (group, from, to) =>
+        supabase
+          .from('documents')
+          .select('meeting_id')
+          .in('meeting_id', group)
+          .order('document_id', { ascending: true })
+          .range(from, to),
+    );
 
     if (documentsError) {
       console.error(`Meetings list: could not read documents: ${documentsError.message}`);

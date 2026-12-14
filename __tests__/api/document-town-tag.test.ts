@@ -47,6 +47,10 @@ vi.mock('../../lib/supabase', () => {
     const filters: { kind: 'eq' | 'in'; column: string; value: unknown }[] = [];
     const record = (method: string, args: unknown[]) => db.calls.push({ table, method, args });
 
+    let rangeFrom = 0;
+
+    let rangeTo = Infinity;
+
     const builder: unknown = {
       select(selected: string) {
         record('select', [selected]);
@@ -67,6 +71,7 @@ vi.mock('../../lib/supabase', () => {
         record('order', args);
         return builder;
       },
+      range(from: number, to: number) { rangeFrom = from; rangeTo = to; return builder; },
       then(resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) {
         return Promise.resolve()
           .then(() => {
@@ -83,7 +88,7 @@ vi.mock('../../lib/supabase', () => {
                 ),
               )
               .map((row) => Object.fromEntries(picked.map((column) => [column, row[column]])));
-            return { data, error: null };
+            return { data: data.slice(rangeFrom, rangeTo + 1), error: null };
           })
           .then(resolve, reject);
       },

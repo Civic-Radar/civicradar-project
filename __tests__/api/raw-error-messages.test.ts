@@ -29,7 +29,7 @@ vi.mock('../../lib/supabase', () => {
   // single() and maybeSingle() give one row.
   function chain(table: string) {
     const builder: Record<string, unknown> = {};
-    for (const method of ['select', 'eq', 'is', 'in', 'order', 'insert', 'update']) {
+    for (const method of ['select', 'eq', 'is', 'in', 'order', 'range', 'insert', 'update']) {
       builder[method] = () => builder;
     }
     builder.single = async () => result(table, true);

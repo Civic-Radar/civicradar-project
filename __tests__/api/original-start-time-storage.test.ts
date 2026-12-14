@@ -22,7 +22,10 @@ vi.mock('../../lib/supabase', () => ({
           }),
         };
       }
-      if (table === 'documents') return { select: () => ({ in: async () => ({ data: [], error: null }) }) };
+      if (table === 'documents') {
+        const empty: Record<string, unknown> = { order: () => empty, range: async () => ({ data: [], error: null }) };
+        return { select: () => ({ in: () => empty }) };
+      }
       if (table !== 'meetings') throw new Error(`Unexpected table ${table}`);
       return {
         // An upsert on (town_id, source_meeting_id): update the row with that key, or insert a new one.
@@ -37,12 +40,12 @@ vi.mock('../../lib/supabase', () => ({
           });
           return { select: async () => ({ data: saved.map((row) => ({ meeting_id: row.meeting_id })), error: null }) };
         },
-        select: (columns: string) => ({
-          order: async () => ({
-            data: db.meetings.map((row) => Object.fromEntries(columns.split(',').map((name) => [name.trim(), row[name.trim()] ?? null]))),
-            error: null,
-          }),
-        }),
+        // Read in blocks (bug 1109): .order().order().range() answers the rows of the block.
+        select: (columns: string) => {
+          const rows = db.meetings.map((row) => Object.fromEntries(columns.split(',').map((name) => [name.trim(), row[name.trim()] ?? null])));
+          const block: Record<string, unknown> = { order: () => block, range: async (from: number, to: number) => ({ data: rows.slice(from, to + 1), error: null }) };
+          return block;
+        },
       };
     },
   })),

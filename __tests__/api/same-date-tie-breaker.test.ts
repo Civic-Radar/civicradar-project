@@ -24,6 +24,8 @@ vi.mock('../../lib/supabase', () => {
     let columns: string[] = [];
     const filters: ((row: Row) => boolean)[] = [];
     const orders: { column: string; ascending: boolean }[] = [];
+    let rangeFrom = 0;
+    let rangeTo = Infinity;
     const builder = {
       select(list: string) { columns = list.split(',').map((name) => name.trim()); return builder; },
       eq(column: string, value: unknown) { filters.push((row) => row[column] === value); return builder; },
@@ -32,6 +34,7 @@ vi.mock('../../lib/supabase', () => {
         orders.push({ column, ascending: options?.ascending ?? true });
         return builder;
       },
+      range(from: number, to: number) { rangeFrom = from; rangeTo = to; return builder; },
       then(resolve: (value: { data: Row[]; error: null }) => unknown) {
         const rows = source.filter((row) => filters.every((keep) => keep(row))).sort((a, b) => {
           for (const { column, ascending } of orders) {
@@ -42,7 +45,7 @@ vi.mock('../../lib/supabase', () => {
           return 0;
         });
         return Promise.resolve({
-          data: rows.map((row) => Object.fromEntries(columns.map((column) => [column, row[column]]))),
+          data: rows.slice(rangeFrom, rangeTo + 1).map((row) => Object.fromEntries(columns.map((column) => [column, row[column]]))),
           error: null,
         }).then(resolve);
       },

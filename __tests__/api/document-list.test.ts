@@ -46,6 +46,7 @@ vi.mock('../../lib/supabase', () => {
     columns: string[] | null;
     filters: { kind: 'eq' | 'in'; column: string; value: unknown }[];
     orders: Order[];
+    range?: [number, number];
   };
 
   function requireColumn(table: string, column: unknown): string {
@@ -103,9 +104,11 @@ vi.mock('../../lib/supabase', () => {
       }
     }
 
+    // Bug 1109: the rows of one block, as the database returns them for a range.
+    const block = query.range ? rows.slice(query.range[0], query.range[1] + 1) : rows;
     const columns = query.columns;
     return {
-      data: rows.map((row) => Object.fromEntries(columns.map((column) => [column, row[column]]))),
+      data: block.map((row) => Object.fromEntries(columns.map((column) => [column, row[column]]))),
       error: null,
     };
   }
@@ -149,12 +152,18 @@ vi.mock('../../lib/supabase', () => {
         query.orders.push({ column: requireColumn(table, args[0]), ascending: options?.ascending ?? true });
         return builder;
       },
+      range(...args: unknown[]) {
+        record('range', args);
+        if (!query.columns) throw new Error(`${table}: range() before select()`);
+        query.range = [Number(args[0]), Number(args[1])];
+        return builder;
+      },
       then(resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) {
         return Promise.resolve().then(() => run(query)).then(resolve, reject);
       },
     };
 
-    // Any other method (insert, update, upsert, delete, limit, range, ...) throws.
+    // Any other method (insert, update, upsert, delete, limit, ...) throws.
     const builder: unknown = new Proxy(target, {
       get(t, key, receiver) {
         if (typeof key === 'string' && !(key in t)) {
@@ -393,10 +402,13 @@ describe('GET /api/documents: what the route asks the database', () => {
       'documents.in',
       'documents.order',
       'documents.order',
+      'documents.range',
       'towns.select',
       'towns.in',
       'meetings.select',
       'meetings.in',
+      'meetings.order',
+      'meetings.range',
     ]);
     expect(callsTo('user_followed_towns', 'select')[0].args).toEqual([SELECTED_FOLLOWS]);
     expect(callsTo('user_followed_towns', 'eq')[0].args).toEqual(['user_id', USER]);
@@ -568,7 +580,7 @@ describe('GET /api/documents: read errors', () => {
 });
 
 // The stand-in refuses what the route must not do. These prove the guards are live,
-// so a later change to the route (a write, limit/range pagination, a read of another
+// so a later change to the route (a write, a limit, a read of another
 // table, an unordered or empty-list query) fails a test and needs a deliberate update.
 describe('stand-in guard rails', () => {
   const client = () => getSupabaseClient()!;
@@ -577,7 +589,7 @@ describe('stand-in guard rails', () => {
     expect(() => client().from('summary_attempts')).toThrow(/no table summary_attempts/);
   });
 
-  it.each(['insert', 'update', 'upsert', 'delete', 'limit', 'range'])('refuses .%s()', (method) => {
+  it.each(['insert', 'update', 'upsert', 'delete', 'limit'])('refuses .%s()', (method) => {
     const builder = client().from('documents') as unknown as Record<string, unknown>;
     expect(() => builder[method]).toThrow(/does not model/);
   });
