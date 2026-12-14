@@ -1,4 +1,5 @@
 import PageShell from "../../components/ui/PageShell";
+import DashboardAlerts from "./DashboardAlerts";
 import DashboardMeetings from "./DashboardMeetings";
 import SetupMessage from "./SetupMessage";
 
@@ -21,6 +22,9 @@ export default function DashboardPage() {
 
         <DashboardMeetings />
       </section>
+
+      {/* SRS-501.6: the resident's alerts, newest first; each opens its meeting (SRS-502.1). */}
+      <DashboardAlerts />
     </PageShell>
   );
 }

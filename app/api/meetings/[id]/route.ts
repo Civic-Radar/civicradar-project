@@ -103,6 +103,27 @@ export async function GET(request: Request, { params }: { params: { id: string }
     agendaItems = (items ?? []) as AgendaItem[];
   }
 
+  // SRS-502.7, YA: the meeting's recording links, only read when the town's
+  // source provides recordings; otherwise SRS-502.8's label shows instead.
+  type Recording = { recording_id: number; recording_url: string };
+  let recordings: Recording[] = [];
+  if (town?.provides_recordings) {
+    const { data: rows, error: recordingsError } = await supabase
+      .from('meeting_recordings')
+      .select('recording_id, recording_url')
+      .eq('meeting_id', meeting.meeting_id)
+      .order('recording_id', { ascending: true });
+
+    if (recordingsError) {
+      console.error(`Meeting ${meetingId}: could not read the recordings: ${recordingsError.message}`);
+      return Response.json({ error: LOAD_ERROR }, { status: 500 });
+    }
+    // Only web links are shown (the table also requires http or https).
+    recordings = ((rows ?? []) as Recording[])
+      .filter((row) => /^https?:\/\//i.test(row.recording_url))
+      .map(({ recording_id, recording_url }) => ({ recording_id, recording_url }));
+  }
+
   // Defect #498: a meeting the source no longer lists has no working CivicClerk
   // page, so no link is sent for it. The page says it is no longer listed.
   const { unlisted_at: unlistedAt, ...stored } = meeting as typeof meeting & { unlisted_at?: string | null };
@@ -123,6 +144,7 @@ export async function GET(request: Request, { params }: { params: { id: string }
       },
       documents: documents ?? [],
       agenda_items: agendaItems,
+      recordings,
     },
     { status: 200 },
   );
