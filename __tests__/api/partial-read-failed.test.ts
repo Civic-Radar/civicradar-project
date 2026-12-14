@@ -173,7 +173,7 @@ beforeEach(() => {
   db.rowIds = ['11', '12', '13'];
   db.tables = {
     towns: [{ town_id: SALEM_ID, name: 'Salem', meeting_time_zone: 'America/New_York', removed_at: null }],
-    user_followed_towns: [{ user_id: 'resident-1', town_id: SALEM_ID }],
+    effective_followed_towns: [{ user_id: 'resident-1', town_id: SALEM_ID }],
     source_checks: [],
     source_check_collections: [],
   };
