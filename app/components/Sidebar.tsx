@@ -21,12 +21,14 @@ import {
   LogOut,
   Menu,
   X,
+  Compass,
 } from "lucide-react";
 import { useIsAdministrator } from "../admin/retrieval/useIsAdministrator";
 import SidebarBranch from "./art/SidebarBranch";
 import { AlertsBell, useAlertNotifications } from "./AlertNotifications";
 import { badgeText } from "../../lib/alerts";
 import ThemeToggle from "./ThemeToggle";
+import { START_TOUR_EVENT } from "../../lib/tutorial";
 import { endServerSession } from "../../lib/signOut";
 
 // `also` lists other pages that belong to the same item, so it stays highlighted
@@ -67,6 +69,7 @@ function NavLinks({ pathname, onNavigate }: { pathname: string; onNavigate?: () 
             <Link
               href={item.href}
               onClick={onNavigate}
+              data-tour={item.href}
               aria-current={isActive ? "page" : undefined}
               className={`flex min-h-12 items-center gap-3 rounded-md p-3 text-sm font-medium transition-colors ${
                 isActive ? "bg-sidebar-active text-on-dark" : "text-sidebar-muted hover:bg-sidebar-active hover:text-on-dark"
@@ -138,6 +141,18 @@ function LogOutButton({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className="relative z-10 mt-3 border-t border-sidebar-active pt-3">
       <ThemeToggle />
+      {/* Replays the guided tour (app/components/Tutorial.tsx). */}
+      <button
+        type="button"
+        onClick={() => {
+          onNavigate?.();
+          window.dispatchEvent(new Event(START_TOUR_EVENT));
+        }}
+        className="flex min-h-12 w-full items-center gap-3 rounded-md p-3 text-left text-sm font-medium text-sidebar-muted transition-colors hover:bg-sidebar-active hover:text-on-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-on-dark"
+      >
+        <Compass className="h-5 w-5 shrink-0" strokeWidth={1.7} aria-hidden="true" />
+        <span>Take the tour</span>
+      </button>
       <button
         type="button"
         onClick={logOut}

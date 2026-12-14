@@ -230,11 +230,17 @@ body {
 .story-static, .story-static * { animation: none !important; opacity: 1 !important; stroke-dashoffset: 0 !important; }
 .story-static .story-ring { opacity: 0 !important; }
 
+/* Guided tour (Tutorial): each card fades in; the lit-up area glides between items. */
+.tour-card { animation: story-rise 0.3s cubic-bezier(0.3, 0.7, 0.3, 1) both; }
+.tour-spot { transition: top 0.3s ease, left 0.3s ease, width 0.3s ease, height 0.3s ease; }
+
 @media (prefers-reduced-motion: reduce) {
   .leaf-fall, .art-fade-in { animation: none; opacity: 1; }
   .draw-in { animation: none; stroke-dashoffset: 0; }
   .leaf-drop { animation: none; opacity: 0; }
   .leaf-sway { animation: none; }
+  .tour-card { animation: none; }
+  .tour-spot { transition: none; }
   [class*='story-'], [class*='story-'] * { animation: none !important; opacity: 1 !important; stroke-dashoffset: 0 !important; }
   .story-pick { box-shadow: 0 0 0 2px rgb(var(--color-fg)); background: rgb(var(--color-accent-wash)); }
   .story-ring { opacity: 0 !important; }
