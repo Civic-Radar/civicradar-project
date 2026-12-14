@@ -23,7 +23,8 @@ import { radarReason, type MatchingMeeting } from '../../../../lib/radarReason';
 import { HIGHLIGHT_PARAM, matchRanges, searchTerms } from '../../../../lib/search';
 import { useIsAdministrator } from '../../../admin/retrieval/useIsAdministrator';
 import FollowMeetingButton from './FollowMeetingButton';
-import { useMeetingDetails, type AgendaItem, type MeetingDetails, type MeetingDocument } from './useMeetingDetails';
+import MeetingRecordings from './MeetingRecordings';
+import { useMeetingDetails, type AgendaItem, type MeetingDetails, type MeetingDocument, type MeetingRecording } from './useMeetingDetails';
 
 // SRS-502.3: a detail the source omits is marked as not provided.
 const NOT_PROVIDED = 'Not provided by the source';
@@ -320,6 +321,7 @@ export default function MeetingDetailsPage({ params }: { params: { id: string } 
             meeting={state.meeting}
             documents={state.documents}
             agendaItems={state.agendaItems ?? []}
+            recordings={state.recordings ?? []}
             followedTownIds={state.followedTownIds}
             matchingMeetings={state.matchingMeetings ?? null}
           />
@@ -329,10 +331,11 @@ export default function MeetingDetailsPage({ params }: { params: { id: string } 
   );
 }
 
-function MeetingOverview({ meeting, documents, agendaItems, followedTownIds, matchingMeetings }: {
+function MeetingOverview({ meeting, documents, agendaItems, recordings, followedTownIds, matchingMeetings }: {
   meeting: MeetingDetails;
   documents: MeetingDocument[];
   agendaItems: AgendaItem[];
+  recordings: MeetingRecording[];
   followedTownIds: number[] | null;
   matchingMeetings: MatchingMeeting[] | null;
 }) {
@@ -422,7 +425,7 @@ function MeetingOverview({ meeting, documents, agendaItems, followedTownIds, mat
                     )}
                   </SmallDetail>
                 ) : null}
-                {/* Agenda items for towns that provide them are listed below (SRS-502.6); recordings are SRS-502.7. */}
+                {/* Agenda items and recordings for towns that provide them are listed below (SRS-502.6, SRS-502.7). */}
                 {!meeting.provides_agenda_items ? (
                   <SmallDetail label="Agenda items"><span className={styles.missing}>{NOT_AVAILABLE}</span></SmallDetail>
                 ) : null}
@@ -456,6 +459,8 @@ function MeetingOverview({ meeting, documents, agendaItems, followedTownIds, mat
               </div>
             </section>
           ) : null}
+
+          {meeting.provides_recordings ? <MeetingRecordings recordings={recordings} /> : null}
 
           <div className="mt-10 flex flex-wrap items-end justify-between gap-2">
             <div>

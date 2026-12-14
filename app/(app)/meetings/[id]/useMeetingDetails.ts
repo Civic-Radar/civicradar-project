@@ -37,6 +37,12 @@ export type AgendaItem = {
   item_text: string | null;
 };
 
+// SRS-502.7: one recording link of the meeting.
+export type MeetingRecording = {
+  recording_id: number;
+  recording_url: string;
+};
+
 export type MeetingDetailsState =
   | { status: 'loading' }
   | { status: 'notFound' }
@@ -47,6 +53,8 @@ export type MeetingDetailsState =
       documents: MeetingDocument[];
       // The meeting's agenda items (SRS-502.6); empty when the source provides none.
       agendaItems?: AgendaItem[];
+      // The meeting's recording links (SRS-502.7); empty when none or not provided.
+      recordings?: MeetingRecording[];
       // null when the followed towns could not be read (signed out or an error).
       followedTownIds: number[] | null;
       // Names of the topics the user follows; empty when none or not readable.
@@ -116,6 +124,7 @@ export function useMeetingDetails(id: string): MeetingDetailsState {
           meeting: data.meeting,
           documents: Array.isArray(data.documents) ? data.documents : [],
           agendaItems: Array.isArray(data.agenda_items) ? data.agenda_items : [],
+          recordings: Array.isArray(data.recordings) ? data.recordings : [],
           followedTownIds: towns ? towns.map((town) => town.town_id) : null,
           followedTopics: topics ? topics.map((topic) => topic.name) : [],
           matchingMeetings,
