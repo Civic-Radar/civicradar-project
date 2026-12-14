@@ -20,7 +20,7 @@ const db = vi.hoisted(() => ({
 vi.mock('../../lib/supabase', () => {
   function from(table: string) {
     const source: Row[] =
-      table === 'user_followed_towns' ? db.follows
+      table === 'effective_followed_towns' ? db.follows
         : table === 'documents' ? db.documents
           : table === 'towns' ? db.towns
             : table === 'meetings' ? db.meetings

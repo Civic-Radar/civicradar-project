@@ -15,7 +15,7 @@ const db = vi.hoisted(() => ({ follows: [] as Row[], documents: [] as Row[], tow
 // A small stand-in for the four tables GET /api/documents reads.
 vi.mock('../../lib/supabase', () => {
   function from(table: string) {
-    const source: Row[] = ({ user_followed_towns: db.follows, documents: db.documents, towns: db.towns, meetings: db.meetings } as Record<string, Row[]>)[table];
+    const source: Row[] = ({ effective_followed_towns: db.follows, documents: db.documents, towns: db.towns, meetings: db.meetings } as Record<string, Row[]>)[table];
     let columns: string[] = [];
     const filters: ((row: Row) => boolean)[] = [];
     const builder = {
