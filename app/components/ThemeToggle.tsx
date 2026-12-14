@@ -50,6 +50,7 @@ export default function ThemeToggle({ className = '' }: { className?: string }) 
       type="button"
       role="switch"
       aria-checked={dark}
+      data-tour="theme"
       onClick={toggle}
       className={`flex min-h-12 w-full items-center gap-3 rounded-md p-3 text-left text-sm font-medium text-sidebar-muted transition-colors hover:bg-sidebar-active hover:text-on-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-on-dark ${className}`}
     >

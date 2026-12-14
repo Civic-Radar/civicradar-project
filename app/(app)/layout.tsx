@@ -2,6 +2,7 @@ import { AlertNotificationsProvider, TopBar } from "../components/AlertNotificat
 import SearchHighlight from "../components/SearchHighlight";
 import SessionGuard from "../components/SessionGuard";
 import Sidebar from "../components/Sidebar";
+import Tutorial from "../components/Tutorial";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -23,6 +24,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             </div>
           </div>
         </div>
+        {/* The guided tour: on the first dashboard visit, and from "Take the tour". */}
+        <Tutorial />
       </AlertNotificationsProvider>
     </SessionGuard>
   );
