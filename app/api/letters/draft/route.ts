@@ -1,11 +1,13 @@
 import { getAuthenticatedUser, getToken } from '../../../../lib/residentAuth';
 import { formatDashboardStart } from '../../../../lib/dashboardMeetings';
-import { DRAFT_FAILED, generateLetterDraft, parseDraftRequest, type LetterFacts } from '../../../../lib/letters';
+import { DRAFT_FAILED, generateLetterDraft, parseDraftRequest, sendInfo, type LetterFacts, type SendInfo } from '../../../../lib/letters';
 
 export const dynamic = 'force-dynamic';
 
 type OfficialRow = {
   full_name: string;
+  email: string | null;
+  phone: string | null;
   title: string | null;
   role: string | null;
   body: { name: string; town: { name: string } | null } | null;
@@ -15,6 +17,8 @@ type MeetingRow = {
   title: string | null;
   source_body_name: string | null;
   start_at: string | null;
+  location: string | null;
+  source_url: string | null;
   town: { name: string; meeting_time_zone: string | null } | null;
 };
 type AgendaRow = { title: string; item_text: string | null };
@@ -50,12 +54,12 @@ export async function POST(request: Request) {
   const [officialResult, meetingResult] = await Promise.all([
     supabase
       .from('officials')
-      .select('full_name, title, role, body:governing_bodies(name, town:towns(name))')
+      .select('full_name, title, role, email, phone, body:governing_bodies(name, town:towns(name))')
       .eq('official_id', input.official_id)
       .maybeSingle(),
     supabase
       .from('meetings')
-      .select('meeting_id, title, source_body_name, start_at, town:towns(name, meeting_time_zone)')
+      .select('meeting_id, title, source_body_name, start_at, location, source_url, town:towns(name, meeting_time_zone)')
       .eq('meeting_id', input.meeting_id)
       .maybeSingle(),
   ]);
@@ -103,7 +107,22 @@ export async function POST(request: Request) {
       console.error(`Letter draft: generation failed (${result.reason}).`);
       return failed(result.reason === 'not_configured' ? 503 : 502);
     }
-    return Response.json({ draft: result.draft }, { status: 200 });
+    // How to send it (team add-on): the official's listed contact, if any, and
+    // the meeting's own page, date and place for a public comment.
+    const send: SendInfo = sendInfo({
+      officialName: official.full_name,
+      email: official.email,
+      phone: official.phone,
+      bodyName: official.body?.name ?? null,
+      townName: facts.townName,
+      meetingId: meeting.meeting_id,
+      meetingTitle: facts.meetingTitle,
+      meetingDate: facts.meetingDate,
+      startAt: meeting.start_at,
+      location: meeting.location,
+      sourceUrl: meeting.source_url,
+    });
+    return Response.json({ draft: result.draft, send }, { status: 200 });
   } catch (error) {
     console.error(`Letter draft: the model call failed: ${error instanceof Error ? error.message : String(error)}`);
     return failed(502);

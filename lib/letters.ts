@@ -157,3 +157,71 @@ export function meetingsForTown(meetings: MeetingOption[], townId: number | null
   return [...upcoming, ...past].slice(0, 40);
 }
 
+
+// ---- How to send it (team add-on, YA) ------------------------------------------
+// Most officials have no email or phone in their town's documents, so the
+// page explains, beside the form, how residents usually reach a board: a
+// written public comment for the meeting, the clerk's office, or speaking at
+// the meeting. When a contact is listed, an Email button comes first. It fills
+// in as the resident chooses an official and a meeting.
+
+export type SendInfo = {
+  officialName: string;
+  email: string | null; // only a plausible address
+  phone: string | null;
+  bodyName: string | null; // "Salem City Council"
+  townName: string;
+  clerk: string; // "City Clerk" or "Town Clerk"
+  meetingPage: string | null; // "/meetings/1192", null before a meeting is chosen
+  sourceUrl: string | null; // the meeting on the town's own site, http(s) only
+  meetingTitle: string | null;
+  meetingDate: string | null;
+  location: string | null;
+  upcoming: boolean;
+  subject: string; // for the email
+};
+
+const CITIES = new Set(['Salem', 'Beverly', 'Boston', 'Cambridge', 'Lynn', 'Peabody', 'Newton', 'Somerville', 'Quincy', 'Worcester', 'Springfield', 'Lowell', 'Medford', 'Malden', 'Everett', 'Revere', 'Waltham', 'Gloucester', 'Newburyport', 'Haverhill', 'Lawrence', 'Methuen', 'Melrose', 'Woburn']);
+
+export function sendInfo(input: {
+  officialName: string;
+  email: string | null;
+  phone: string | null;
+  bodyName: string | null;
+  townName: string;
+  meetingId: number | null; // null when no meeting is chosen yet
+  meetingTitle: string | null;
+  meetingDate: string | null;
+  startAt: string | null; // the meeting's start, ISO
+  location: string | null;
+  sourceUrl: string | null;
+  now?: number;
+}): SendInfo {
+  const email = input.email?.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email.trim()) ? input.email.trim() : null;
+  const sourceUrl = input.sourceUrl && /^https?:\/\//i.test(input.sourceUrl) ? input.sourceUrl : null;
+  const isCity = CITIES.has(input.townName) || /city/i.test(input.bodyName ?? '');
+  return {
+    officialName: input.officialName,
+    email,
+    phone: input.phone?.trim() || null,
+    bodyName: input.bodyName,
+    townName: input.townName,
+    clerk: `${isCity ? 'City' : 'Town'} Clerk`,
+    meetingPage: input.meetingId !== null ? `/meetings/${input.meetingId}` : null,
+    sourceUrl: input.meetingId !== null ? sourceUrl : null,
+    meetingTitle: input.meetingTitle,
+    meetingDate: input.meetingDate,
+    location: input.location?.trim() || null,
+    upcoming: input.meetingId !== null && input.startAt !== null && (input.now ?? Date.now()) < Date.parse(input.startAt),
+    subject: input.meetingTitle
+      ? `Regarding: ${input.meetingTitle}${input.meetingDate ? `, ${input.meetingDate}` : ''}`
+      : `A letter from a ${input.townName} resident`,
+  };
+}
+
+/** A mailto: link with the subject and letter filled in (kept under ~1,800 characters). */
+export function mailtoLink(email: string, subject: string, body: string): string {
+  const encodedBody = encodeURIComponent(body);
+  const safeBody = encodedBody.length > 1800 ? encodeURIComponent(`${body.slice(0, 1200)}\n\n[The full letter is on your clipboard. Paste it here.]`) : encodedBody;
+  return `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${safeBody}`;
+}

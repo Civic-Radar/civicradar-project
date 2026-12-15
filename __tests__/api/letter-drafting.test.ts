@@ -197,7 +197,7 @@ describe('SRS-509.3: Review before use', () => {
     const page = readFileSync('app/(app)/letters/page.tsx', 'utf8');
     // Copy lives only in LetterDraft, which renders only when the draft is ready.
     expect(page).not.toMatch(/>\s*Copy\s*</);
-    expect(page).toMatch(/draft\.status === 'ready' && official \? \(\s*<LetterDraft/);
+    expect(page).toMatch(/draft\.status === 'ready' && official \? \(\s*(<>\s*)?<LetterDraft/);
     expect(page).toContain('Writing your draft');
     const html = renderToStaticMarkup(React.createElement(LetterDraft, { draft: LETTER, onChange: () => {}, recipient: 'Alice Merkl' }));
     expect(html).toMatch(/<button[^>]*>.*Copy<\/button>/);
