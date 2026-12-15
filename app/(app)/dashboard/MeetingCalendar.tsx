@@ -74,7 +74,7 @@ export default function MeetingCalendar() {
   const isThisMonth = today.startsWith(`${view.year}-${String(view.month).padStart(2, '0')}`);
 
   return (
-    <section aria-labelledby="calendar-heading" className="rounded-xl border border-line bg-card p-4">
+    <section aria-labelledby="calendar-heading" data-tour="calendar" className="rounded-xl border border-line bg-card p-4">
       <div className="flex items-center gap-1">
         <h2 id="calendar-heading" className="flex-1 text-base font-semibold" aria-live="polite">
           {monthName(view.year, view.month)}

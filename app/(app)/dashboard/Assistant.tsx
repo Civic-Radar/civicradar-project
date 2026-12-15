@@ -79,7 +79,7 @@ export default function Assistant() {
   }
 
   return (
-    <section aria-labelledby="assistant-heading" className="flex flex-col rounded-xl border border-line bg-card">
+    <section aria-labelledby="assistant-heading" data-tour="assistant" className="flex flex-col rounded-xl border border-line bg-card">
       <div className="flex items-center gap-3 border-b border-line px-4 py-3">
         <span aria-hidden="true" className="grid h-8 w-8 place-items-center rounded-full bg-accent-wash text-accent-strong">
           <Sparkles className="h-4 w-4" />

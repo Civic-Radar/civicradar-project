@@ -1,40 +1,62 @@
 // Tutorial (team add-on, YA): a short guided tour shown the first time a
 // resident reaches the dashboard, and again whenever they choose "Take the tour"
-// in the sidebar. Each step lights up one part of the sidebar (marked with
-// data-tour) and explains it in a sentence or two.
+// in the sidebar. Each step lights up one part of the sidebar or the dashboard
+// (marked with data-tour) and explains it in a sentence or two. Starting it from
+// another page goes to the dashboard first, so the dashboard steps are there.
 
 export type TourStep = {
   // The element to light up: [data-tour="<target>"]. null: a centered card.
   target: string | null;
   title: string;
   body: string;
+  // A part of the dashboard page (not the sidebar), so never "in the menu".
+  onDashboard?: boolean;
 };
 
+// Sprint 7 (YA): the tour also covers the calendar, the assistant, letters,
+// search suggestions, topic colors, holiday reminders and meeting discussions.
 export const TOUR_STEPS: TourStep[] = [
   {
     target: null,
     title: 'Welcome to Civic Radar',
-    body: 'Here\'s a one-minute tour of where everything is. You can skip it and replay it any time with "Take the tour" in the menu.',
+    body: 'Here\'s a quick tour of where everything is. You can skip it and replay it any time with "Take the tour" in the menu.',
   },
   {
     target: '/dashboard',
     title: 'Your dashboard',
-    body: 'Upcoming meetings for the towns and topics you follow, at a glance.',
+    body: 'Upcoming meetings for the towns and topics you follow. Each topic has its own color, and a flag marks meetings that fall on a state holiday.',
+  },
+  {
+    target: 'calendar',
+    title: 'Your calendar',
+    body: 'Dots show days with meetings you follow, and a small flag marks holidays. Choose a day to see its meetings.',
+    onDashboard: true,
+  },
+  {
+    target: 'assistant',
+    title: 'Ask Civic Radar',
+    body: 'Ask in plain words, like "What\'s coming up this week?" or "Who chairs the Planning Board?" Answers link to the meetings and officials they mention.',
+    onDashboard: true,
   },
   {
     target: '/meetings',
     title: 'Meetings',
-    body: 'Every meeting with its agenda, documents, and update history, so you can see what changed.',
+    body: 'Every meeting with its agenda, documents, and update history. At the bottom of each meeting, join the discussion with other residents.',
   },
   {
     target: '/search',
     title: 'Search',
-    body: 'Find meetings, documents, agenda items, and officials by keyword.',
+    body: 'Find meetings, documents, agenda items, and officials by keyword. Not sure where to start? Try a suggestion or one of your recent searches.',
   },
   {
     target: '/directory',
     title: 'Officials',
     body: 'Look up who represents you, their role, and how they voted.',
+  },
+  {
+    target: '/letters',
+    title: 'Write a letter',
+    body: 'Choose an official and a meeting, and Civic Radar drafts a letter you can edit and copy, with tips on how to send it.',
   },
   {
     target: '/alerts',
@@ -44,7 +66,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     target: '/preferences',
     title: 'Preferences',
-    body: 'Change the towns and topics you follow any time. Your dashboard and alerts follow along.',
+    body: 'Change the towns and topics you follow, how you get emails, and whether you see holiday reminders.',
   },
   {
     target: 'theme',
