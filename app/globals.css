@@ -112,6 +112,41 @@
   color: rgb(var(--color-on-dark));
 }
 
+/* Topic colors (lib/topicColors.ts): each topic's tag has its own color.
+   Every background and text pair passes WCAG AA for small text, in both themes. */
+.topic-rust { background-color: #f8e6dc; color: #8a3b17; }
+.topic-dot-rust { background-color: #8a3b17; }
+.topic-blue { background-color: #e1ecf7; color: #1d4f86; }
+.topic-dot-blue { background-color: #1d4f86; }
+.topic-ochre { background-color: #f6ecd2; color: #6e4b0c; }
+.topic-dot-ochre { background-color: #6e4b0c; }
+.topic-moss { background-color: #e4eedb; color: #3d5a1e; }
+.topic-dot-moss { background-color: #3d5a1e; }
+.topic-teal { background-color: #dcefeb; color: #135c52; }
+.topic-dot-teal { background-color: #135c52; }
+.topic-rose { background-color: #f7e0e3; color: #8e2236; }
+.topic-dot-rose { background-color: #8e2236; }
+.topic-violet { background-color: #ebe4f5; color: #5b3a8c; }
+.topic-dot-violet { background-color: #5b3a8c; }
+.topic-slate { background-color: #e5e8ee; color: #374459; }
+.topic-dot-slate { background-color: #374459; }
+:root[data-theme='dark'] .topic-rust { background-color: #3d2419; color: #f2b89a; }
+:root[data-theme='dark'] .topic-dot-rust { background-color: #f2b89a; }
+:root[data-theme='dark'] .topic-blue { background-color: #1b2d42; color: #a9cbf0; }
+:root[data-theme='dark'] .topic-dot-blue { background-color: #a9cbf0; }
+:root[data-theme='dark'] .topic-ochre { background-color: #3a2f17; color: #ecd08f; }
+:root[data-theme='dark'] .topic-dot-ochre { background-color: #ecd08f; }
+:root[data-theme='dark'] .topic-moss { background-color: #26331c; color: #bfdba0; }
+:root[data-theme='dark'] .topic-dot-moss { background-color: #bfdba0; }
+:root[data-theme='dark'] .topic-teal { background-color: #163631; color: #94dccf; }
+:root[data-theme='dark'] .topic-dot-teal { background-color: #94dccf; }
+:root[data-theme='dark'] .topic-rose { background-color: #3d1d23; color: #f3a9b5; }
+:root[data-theme='dark'] .topic-dot-rose { background-color: #f3a9b5; }
+:root[data-theme='dark'] .topic-violet { background-color: #2e2440; color: #cdb8ef; }
+:root[data-theme='dark'] .topic-dot-violet { background-color: #cdb8ef; }
+:root[data-theme='dark'] .topic-slate { background-color: #262c36; color: #c3cbd9; }
+:root[data-theme='dark'] .topic-dot-slate { background-color: #c3cbd9; }
+
 /* Switching themes fades colors for a moment instead of snapping (applyTheme
    adds theme-fade for 300ms). Skipped for reduced motion. */
 @media (prefers-reduced-motion: no-preference) {

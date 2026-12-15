@@ -25,6 +25,7 @@ import { useIsAdministrator } from '../../../admin/retrieval/useIsAdministrator'
 import FollowMeetingButton from './FollowMeetingButton';
 import MeetingRecordings from './MeetingRecordings';
 import { useMeetingDetails, type AgendaItem, type MeetingDetails, type MeetingDocument, type MeetingRecording } from './useMeetingDetails';
+import { topicClass } from '../../../../lib/topicColors';
 
 // SRS-502.3: a detail the source omits is marked as not provided.
 const NOT_PROVIDED = 'Not provided by the source';
@@ -267,7 +268,7 @@ function RadarPanel({ meeting, followedTownIds, matchingMeetings }: {
           <ul className="mt-3 space-y-4">
             {reason.topics.map((tag) => (
               <li key={tag.topic}>
-                <span className="rounded-md bg-accent-wash px-2 py-1 text-xs font-medium text-accent-strong">{tag.topic}</span>
+                <span className={`rounded-md px-2 py-1 text-xs font-medium ${topicClass(tag.topic)}`}>{tag.topic}</span>
                 <blockquote className="mt-2 border-l-2 border-line pl-3 text-sm leading-relaxed text-fg-muted">{tag.evidence_text}</blockquote>
               </li>
             ))}
