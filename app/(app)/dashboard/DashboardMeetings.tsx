@@ -9,6 +9,7 @@ import Badge from "../../components/ui/Badge";
 import { cardClasses } from "../../components/ui/Card";
 import SignedOutNotice from "../../components/ui/SignedOutNotice";
 import { DASHBOARD_MEETING_LIMIT, formatDashboardStart, upcomingMeetings } from "../../../lib/dashboardMeetings";
+import { topicClass } from "../../../lib/topicColors";
 
 // One meeting from GET /api/matching-meetings (only the fields shown here).
 export type Meeting = {
@@ -188,7 +189,7 @@ function MeetingCards({ meetings }: { meetings: Meeting[] }) {
             <div className="flex flex-wrap gap-1.5">
               {meeting.is_canceled ? <Badge tone="danger">Canceled</Badge> : null}
               {meeting.matched_topics.map((tag) => (
-                <Badge key={tag.topic} tone="success">{tag.topic}</Badge>
+                <Badge key={tag.topic} className={topicClass(tag.topic)}>{tag.topic}</Badge>
               ))}
               {meeting.followed_directly ? <Badge tone="info">Followed</Badge> : null}
             </div>

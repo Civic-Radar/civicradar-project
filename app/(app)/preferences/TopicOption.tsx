@@ -7,6 +7,7 @@
 
 import OptionBox from './OptionBox';
 import SharedFollowLabel from './SharedFollowLabel';
+import { topicDotClass } from '../../../lib/topicColors';
 
 export type TopicChoice = {
   topic_id: number;
@@ -32,7 +33,10 @@ export default function TopicOption({ topic, onToggle }: { topic: TopicChoice; o
         className="h-4 w-4 shrink-0 accent-accent-strong"
       />
       <span className="min-w-0 break-words">
-        <span className="block">{topic.name}</span>
+        <span className="flex items-center gap-2">
+          <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 rounded-full ${topicDotClass(topic.name)}`} />
+          {topic.name}
+        </span>
         {topic.description ? (
           <span id={descriptionId} className="mt-0.5 block text-xs text-fg-muted">
             {topic.description}

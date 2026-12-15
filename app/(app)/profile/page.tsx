@@ -9,6 +9,7 @@ import { alertClasses } from '../../components/ui/Alert';
 import { buttonClasses } from '../../components/ui/Button';
 import { cardClasses } from '../../components/ui/Card';
 import { inputClasses } from '../../components/ui/TextField';
+import { topicClass } from '../../../lib/topicColors';
 
 type Profile = { id: string; username: string; biography: string; avatar_url: string | null };
 
@@ -369,7 +370,7 @@ function FollowList({ title, names, tone, empty }: { title: string; names: strin
               className={
                 tone === 'town'
                   ? 'rounded-md border border-line-strong bg-card px-2.5 py-1 text-sm font-medium text-fg'
-                  : 'rounded-md bg-accent-wash px-2.5 py-1 text-sm font-medium text-accent-strong'
+                  : `rounded-md px-2.5 py-1 text-sm font-medium ${topicClass(name)}`
               }
             >
               {name}
