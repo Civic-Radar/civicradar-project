@@ -22,6 +22,7 @@ import {
   Menu,
   X,
   Compass,
+  PenLine,
 } from "lucide-react";
 import { useIsAdministrator } from "../admin/retrieval/useIsAdministrator";
 import SidebarBranch from "./art/SidebarBranch";
@@ -41,6 +42,8 @@ const navigation: { name: string; href: string; icon: typeof Users; also?: strin
   { name: "Contacts", href: "/extract", icon: Users, also: ["/extractions", "/officials"] },
   // SRS-510.1 / SRS-510.2: the Officials control opens the officials directory (SRS-504.1).
   { name: "Officials", href: "/directory", icon: Landmark },
+  // UR-508 / UR-509: write a letter to an official about a meeting.
+  { name: "Write a letter", href: "/letters", icon: PenLine },
   { name: "Search", href: "/search", icon: Search },
   { name: "Alerts", href: "/alerts", icon: Bell },
   { name: "Preferences", href: "/preferences", icon: Settings },

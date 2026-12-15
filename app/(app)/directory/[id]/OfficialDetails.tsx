@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { PenLine } from 'lucide-react';
 import {
   NO_VOTES_RECORDED,
   NOT_PROVIDED,
@@ -32,6 +33,14 @@ export default function OfficialDetails({ official }: { official: OfficialInfo }
           <h1 className="mt-1 break-words font-display text-4xl font-normal leading-tight tracking-tight">{official.full_name}</h1>
           <p className="mt-1 text-fg-muted">{[official.body_name, official.town_name].filter(Boolean).join(' · ')}</p>
         </div>
+        {/* UR-508: write to this official (SRS-508.2 pre-selects them). */}
+        <Link
+          href={`/letters?official=${official.official_id}`}
+          className="inline-flex min-h-11 items-center gap-2 rounded-md border border-accent-strong bg-accent-strong px-4 text-sm font-semibold text-on-dark hover:bg-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          <PenLine className="h-4 w-4" aria-hidden="true" />
+          Write a letter
+        </Link>
       </header>
 
       <dl className="grid gap-3 sm:grid-cols-2">
