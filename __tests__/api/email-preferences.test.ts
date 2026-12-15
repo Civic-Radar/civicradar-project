@@ -70,13 +70,15 @@ vi.mock('../../lib/supabase', () => {
 });
 
 import { GET, PUT } from '../../app/api/email-preferences/route';
-import { EmailChoiceFields } from '../../app/(app)/preferences/EmailPreferences';
+import { EmailChoiceFields, TimeZoneField } from '../../app/(app)/preferences/EmailPreferences';
 import {
   choicesFromRow,
   DEFAULT_DELIVERY,
   EMAIL_TYPES,
   parseDeliveryChoices,
   rowFromChoices,
+  timeZoneFromRow,
+  TIME_ZONES,
 } from '../../lib/emailPreferences';
 
 const dbError = { message: 'relation "email_preferences" does not exist (42P01)' };
@@ -109,11 +111,11 @@ describe('Email choice per type (SRS-406.1)', () => {
 
     const saved = await PUT(req('PUT', chosen));
     expect(saved.status).toBe(200);
-    expect(await saved.json()).toEqual({ choices: chosen });
+    expect(await saved.json()).toEqual({ choices: chosen, timeZone: 'America/New_York' });
 
     const reopened = await GET(req('GET'));
     expect(reopened.status).toBe(200);
-    expect(await reopened.json()).toEqual({ choices: chosen });
+    expect(await reopened.json()).toEqual({ choices: chosen, timeZone: 'America/New_York' });
   });
 
   it('shows Weekly digest for every type before the resident has saved, without saving anything', async () => {
@@ -121,6 +123,7 @@ describe('Email choice per type (SRS-406.1)', () => {
 
     expect(await response.json()).toEqual({
       choices: { upcoming: 'Weekly digest', materials: 'Weekly digest', records: 'Weekly digest' },
+      timeZone: 'America/New_York', // SRS-408.7: the table default
     });
     expect(writes()).toEqual([]);
   });
@@ -236,5 +239,94 @@ describe('Email section on Preferences', () => {
     expect(checked.some((tag) => tag.includes('name="email-materials"') && tag.includes('value="Weekly digest"'))).toBe(true);
     expect(checked.some((tag) => tag.includes('name="email-records"') && tag.includes('value="Both"'))).toBe(true);
     expect((html.match(/checked=""/g) ?? []).length).toBe(3);
+  });
+});
+
+describe('Save digest time zone (SRS-408.7)', () => {
+  const choices = { upcoming: 'Both', materials: 'Both', records: 'Both' };
+
+  function savedRow(overrides: Partial<Row> = {}) {
+    db.rows.set('user-123', {
+      user_id: 'user-123',
+      upcoming_delivery: 'Both',
+      materials_delivery: 'Both',
+      records_delivery: 'Both',
+      delivery_state: 'Active',
+      digest_time_zone: 'America/New_York',
+      ...overrides,
+    });
+  }
+
+  it('shows America/Chicago as selected after saving it and reopening email preferences', async () => {
+    const saved = await PUT(req('PUT', { ...choices, timeZone: 'America/Chicago' }));
+    expect(saved.status).toBe(200);
+    expect((await saved.json()).timeZone).toBe('America/Chicago');
+
+    const reopened = await GET(req('GET'));
+    expect((await reopened.json()).timeZone).toBe('America/Chicago');
+  });
+
+  it.each([
+    ['a made-up name', 'Mars/Olympus_Mons'],
+    ['an abbreviation', 'EST'],
+    ['a lowercase name', 'america/chicago'],
+    ['a blank name', '   '],
+    ['a city with no region', 'Chicago'],
+    ['a number', 5],
+  ])('keeps the previously saved time zone when the resident enters %s', async (_label, entered) => {
+    savedRow({ digest_time_zone: 'America/Chicago' });
+
+    const response = await PUT(req('PUT', { upcoming: 'Individual', materials: 'Individual', records: 'Individual', timeZone: entered }));
+
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toMatch(/is not a time zone we recognize.*Your saved time zone was kept\.$/);
+    expect(writes()).toEqual([]);
+    expect(db.rows.get('user-123')).toMatchObject({ digest_time_zone: 'America/Chicago', upcoming_delivery: 'Both' });
+    expect((await (await GET(req('GET'))).json()).timeZone).toBe('America/Chicago');
+  });
+
+  it('names what the resident entered in the message', async () => {
+    const response = await PUT(req('PUT', { ...choices, timeZone: 'Mars/Olympus_Mons' }));
+    expect((await response.json()).error).toBe(
+      '"Mars/Olympus_Mons" is not a time zone we recognize. Choose one from the list, like America/Chicago. Your saved time zone was kept.',
+    );
+  });
+
+  it.each(['Asia/Kolkata', 'Asia/Calcutta', 'Europe/Kyiv', 'America/Argentina/Buenos_Aires', 'Etc/GMT+5', 'UTC'])(
+    'saves %s, in old or new spelling, even when the runtime lists only one of them',
+    async (zone) => {
+      const response = await PUT(req('PUT', { ...choices, timeZone: zone }));
+      expect(response.status).toBe(200);
+      expect(db.rows.get('user-123')?.digest_time_zone).toBe(zone);
+    },
+  );
+
+  it('ignores spaces around a valid name', async () => {
+    await PUT(req('PUT', { ...choices, timeZone: '  America/Denver ' }));
+    expect(db.rows.get('user-123')?.digest_time_zone).toBe('America/Denver');
+  });
+
+  it('leaves the saved time zone alone when a save sends none', async () => {
+    savedRow({ digest_time_zone: 'America/Los_Angeles' });
+    await PUT(req('PUT', choices));
+    expect(db.rows.get('user-123')?.digest_time_zone).toBe('America/Los_Angeles');
+  });
+
+  it('shows the default for a missing row or a stored name that is not a named zone', () => {
+    expect(timeZoneFromRow(null)).toBe('America/New_York');
+    expect(timeZoneFromRow({ digest_time_zone: 'EST' })).toBe('America/New_York');
+    expect(timeZoneFromRow({ digest_time_zone: 'Europe/Paris' })).toBe('Europe/Paris');
+  });
+
+  it('offers named zones only, America/Chicago among them', () => {
+    expect(TIME_ZONES).toContain('America/Chicago');
+    expect(TIME_ZONES).not.toContain('US/Eastern');
+    expect(TIME_ZONES).not.toContain('EST');
+
+    const html = renderToStaticMarkup(React.createElement(TimeZoneField, { value: 'America/Chicago', onChange: () => {} }));
+    expect(html).toContain('Digest time zone');
+    expect(html).toContain('value="America/Chicago"');
+    expect(html).toContain('list="digest-time-zones"');
+    expect((html.match(/<option /g) ?? []).length).toBe(TIME_ZONES.length);
   });
 });

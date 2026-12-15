@@ -70,3 +70,57 @@ export function rowFromChoices(choices: DeliveryChoices): DeliveryRow {
     records_delivery: choices.records,
   };
 }
+
+// ---------------------------------------------------------------------------
+// SRS-408.7, EG, Save digest time zone
+// The weekly digest goes out Sunday at 6:00 PM in the resident's digest time
+// zone. A resident may save any IANA Region/City name ("America/Chicago"), old
+// or new spelling ("Asia/Calcutta", "Asia/Kolkata"), or "UTC". Abbreviations
+// ("EST") are refused because they name no place. This matches the database's
+// own check (is_valid_time_zone), which reads Postgres's full zone list.
+// ---------------------------------------------------------------------------
+
+// The table's default (email_preferences.digest_time_zone, SRS-408.8).
+export const DEFAULT_TIME_ZONE = 'America/New_York';
+
+// The time zones the picker suggests. Each runtime lists its own spellings, so
+// this is only a list of suggestions; isNamedTimeZone decides what can be saved.
+export const TIME_ZONES: readonly string[] =
+  typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [DEFAULT_TIME_ZONE];
+
+// Region/City with capitals where the database expects them ("America/Chicago").
+const ZONE_NAME = /^[A-Z][A-Za-z]*(?:\/[A-Z0-9][A-Za-z0-9_+-]*)+$/;
+
+export function isNamedTimeZone(value: unknown): value is string {
+  if (typeof value !== 'string' || (value !== 'UTC' && !ZONE_NAME.test(value))) return false;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The zone to show: the saved one, or the default when there is none or it can't be used. */
+export function timeZoneFromRow(row: { digest_time_zone?: string | null } | null): string {
+  const stored = row?.digest_time_zone;
+  return isNamedTimeZone(stored) ? stored : DEFAULT_TIME_ZONE;
+}
+
+/**
+ * Reads the time zone in a save request. A request without one leaves the saved
+ * zone as it is (change: null). A name that isn't a canonical zone is invalid,
+ * and the route then saves nothing, so the previous zone is kept.
+ */
+export function readTimeZone(body: unknown): { ok: true; change: string | null } | { ok: false; entered: string } {
+  const value = typeof body === 'object' && body !== null ? (body as Record<string, unknown>).timeZone : undefined;
+  if (value === undefined) return { ok: true, change: null };
+  const name = typeof value === 'string' ? value.trim() : '';
+  return isNamedTimeZone(name) ? { ok: true, change: name } : { ok: false, entered: typeof value === 'string' ? value : String(value) };
+}
+
+/** The message for a time zone that can't be saved. */
+export function invalidTimeZoneMessage(entered: string): string {
+  const shown = entered.trim() ? `"${entered.trim()}"` : 'That';
+  return `${shown} is not a time zone we recognize. Choose one from the list, like America/Chicago. Your saved time zone was kept.`;
+}
