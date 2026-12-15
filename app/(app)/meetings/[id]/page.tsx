@@ -24,6 +24,7 @@ import { HIGHLIGHT_PARAM, matchRanges, searchTerms } from '../../../../lib/searc
 import { useIsAdministrator } from '../../../admin/retrieval/useIsAdministrator';
 import FollowMeetingButton from './FollowMeetingButton';
 import MeetingRecordings from './MeetingRecordings';
+import MeetingDiscussion from './MeetingDiscussion';
 import { useMeetingDetails, type AgendaItem, type MeetingDetails, type MeetingDocument, type MeetingRecording } from './useMeetingDetails';
 import { topicClass } from '../../../../lib/topicColors';
 import { HolidayNote } from '../../../components/Holidays';
@@ -479,6 +480,9 @@ function MeetingOverview({ meeting, documents, agendaItems, recordings, followed
           <div className="mt-4">
             <DocumentList documents={documents} />
           </div>
+
+          {/* Team add-on: residents' discussion of this meeting. */}
+          <MeetingDiscussion meetingId={meeting.meeting_id} />
         </div>
 
         <div className="lg:w-80 lg:shrink-0">
