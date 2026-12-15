@@ -7,10 +7,11 @@ import {
   askAssistant,
   contextText,
   parseChatRequest,
-  pickMeetings,
+  pickUpcoming,
   type ContextAlert,
-  type ContextMeeting,
+  type UpcomingMeeting,
 } from '../../../lib/assistant';
+import type { ToolScope, Town } from '../../../lib/assistantTools';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,7 +20,6 @@ type MatchRow = {
   title: string | null;
   source_body_name: string | null;
   start_at: string | null;
-  location: string | null;
   is_canceled?: boolean;
   town: string;
   meeting_time_zone: string | null;
@@ -30,12 +30,14 @@ type MatchRow = {
 const failed = (status: number) => Response.json({ error: ASSISTANT_FAILED }, { status });
 
 // "Ask Civic Radar" (team add-on, YA): POST /api/assistant answers a resident's
-// question from their own data. Signed-in residents only (401). The resident
-// comes from the verified token, so nobody can ask about another account. The
-// data is read with the same database functions as the dashboard and Alerts
-// (match_meetings_with_reasons, list_user_alerts) plus agenda items and
-// document summaries for those meetings, through the query builder. Errors
-// answer one fixed message; details are only logged. Nothing is stored.
+// question. Signed-in residents only (401). The resident comes from the
+// verified token, so nobody can ask about another account. Up front it reads
+// their followed towns and topics (the effective_* views, so organization
+// follows count), upcoming matching meetings (match_meetings_with_reasons) and
+// latest alerts (list_user_alerts); the tools read more, limited to their
+// towns (lib/assistantTools.ts). Read only, through the query builder and the
+// existing database functions. Errors answer one fixed message; details are
+// only logged. Nothing is stored.
 export async function POST(request: Request) {
   const token = getToken(request);
   if (!token) return Response.json({ error: 'Unauthorized' }, { status: 401 });
@@ -58,70 +60,50 @@ export async function POST(request: Request) {
 
   if (!allowQuestion(user.id)) return Response.json({ error: ASSISTANT_BUSY }, { status: 429 });
 
-  // The resident's meetings and alerts.
-  const [matches, alertResult] = await Promise.all([
+  const [townRows, followedTowns, followedTopics, matches, alertResult] = await Promise.all([
+    supabase.from('towns').select('town_id, name, meeting_time_zone, publishes_vote_records').is('removed_at', null).order('name', { ascending: true }),
+    supabase.from('effective_followed_towns').select('town_id').eq('user_id', user.id),
+    // A view can't be joined in one query, so the topic names are read next.
+    supabase.from('effective_followed_topics').select('topic_id').eq('user_id', user.id),
     supabase.rpc('match_meetings_with_reasons', { p_user_id: user.id }),
     supabase.rpc('list_user_alerts', { p_user_id: user.id }),
   ]);
-  if (matches.error || alertResult.error) {
-    console.error(`Assistant: could not read meetings or alerts: ${(matches.error ?? alertResult.error)!.message}`);
+  const firstError = townRows.error ?? followedTowns.error ?? followedTopics.error ?? matches.error ?? alertResult.error;
+  if (firstError) {
+    console.error(`Assistant: could not read the resident's data: ${firstError.message}`);
     return failed(500);
   }
 
-  const now = Date.now();
-  const chosen = pickMeetings((matches.data ?? []) as MatchRow[], now);
-  const ids = chosen.map((m) => m.meeting_id);
-
-  const agendaByMeeting = new Map<number, string[]>();
-  const summariesByMeeting = new Map<number, ContextMeeting['summaries']>();
-  if (ids.length > 0) {
-    const [agenda, documents] = await Promise.all([
-      supabase
-        .from('agenda_items')
-        .select('meeting_id, title, sort_order')
-        .in('meeting_id', ids)
-        .is('removed_at', null)
-        .order('sort_order', { ascending: true }),
-      supabase
-        .from('documents')
-        .select('meeting_id, document_type, title, summary_text')
-        .in('meeting_id', ids)
-        .eq('summary_status', 'Complete'),
-    ]);
-    if (agenda.error || documents.error) {
-      console.error(`Assistant: could not read agendas or summaries: ${(agenda.error ?? documents.error)!.message}`);
+  // Their towns; every active town when they follow none.
+  const allTowns = (townRows.data ?? []) as Town[];
+  const followedIds = new Set(((followedTowns.data ?? []) as { town_id: number }[]).map((r) => r.town_id));
+  const towns = followedIds.size ? allTowns.filter((t) => followedIds.has(t.town_id)) : allTowns;
+  const topicIds = ((followedTopics.data ?? []) as { topic_id: number }[]).map((r) => r.topic_id);
+  let topics: string[] = [];
+  if (topicIds.length > 0) {
+    const { data: topicRows, error: topicsError } = await supabase.from('topics').select('name').in('topic_id', topicIds).is('removed_at', null);
+    if (topicsError) {
+      console.error(`Assistant: could not read the topic names: ${topicsError.message}`);
       return failed(500);
     }
-    for (const row of (agenda.data ?? []) as { meeting_id: number; title: string }[]) {
-      const list = agendaByMeeting.get(row.meeting_id) ?? [];
-      if (list.length < 15) list.push(row.title);
-      agendaByMeeting.set(row.meeting_id, list);
-    }
-    for (const row of (documents.data ?? []) as { meeting_id: number; document_type: string; title: string; summary_text: string | null }[]) {
-      if (!row.summary_text) continue;
-      const list = summariesByMeeting.get(row.meeting_id) ?? [];
-      if (list.length < 3) list.push({ type: row.document_type, title: row.title, text: row.summary_text });
-      summariesByMeeting.set(row.meeting_id, list);
-    }
+    topics = ((topicRows ?? []) as { name: string }[]).map((r) => r.name).sort();
   }
 
-  const meetings: ContextMeeting[] = chosen.map((m) => ({
+  const now = Date.now();
+  const upcoming: UpcomingMeeting[] = pickUpcoming((matches.data ?? []) as MatchRow[], now).map((m) => ({
     meeting_id: m.meeting_id,
     title: m.title?.trim() || m.source_body_name || 'Untitled meeting',
     town: m.town,
     start_at: m.start_at,
     meeting_time_zone: m.meeting_time_zone || 'America/New_York',
-    location: m.location,
     is_canceled: m.is_canceled === true,
     topics: (m.matched_topics ?? []).map((t) => t.topic),
     followed_directly: m.followed_directly === true,
-    agenda: agendaByMeeting.get(m.meeting_id) ?? [],
-    summaries: summariesByMeeting.get(m.meeting_id) ?? [],
   }));
 
   const alertRows = ((alertResult.data ?? []) as AlertRow[])
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-    .slice(0, 10);
+    .slice(0, 8);
   const alerts: ContextAlert[] = describeAlerts(alertRows).map((view, i) => ({
     headline: view.headline,
     meeting_id: alertRows[i].meeting_id,
@@ -129,20 +111,21 @@ export async function POST(request: Request) {
     created_at: alertRows[i].created_at,
   }));
 
-  // The page turns [[meeting:ID]] into links, but only for these meetings.
-  const linkable: Record<number, string> = {};
-  for (const m of meetings) linkable[m.meeting_id] = m.title;
-  for (const a of alerts) linkable[a.meeting_id] ??= a.meeting_title;
+  // What the page may link: the meetings given up front, plus whatever the tools return.
+  const scope: ToolScope = { supabase, towns, links: { meetings: {}, officials: {} } };
+  for (const m of upcoming) scope.links.meetings[m.meeting_id] = m.title;
+  for (const a of alerts) scope.links.meetings[a.meeting_id] ??= a.meeting_title;
 
   try {
-    const result = await askAssistant(contextText(meetings, alerts, new Date(now)), turns);
+    const context = contextText({ towns: followedIds.size ? towns.map((t) => t.name) : [], topics, upcoming, alerts }, new Date(now));
+    const result = await askAssistant(context, turns, scope);
     if (!result.ok) {
       console.error(`Assistant: no answer (${result.reason}).`);
       return failed(result.reason === 'not_configured' ? 503 : 502);
     }
-    return Response.json({ reply: result.reply, meetings: linkable }, { status: 200 });
+    return Response.json({ reply: result.reply, links: scope.links }, { status: 200 });
   } catch (error) {
-    console.error(`Assistant: the model call failed: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(`Assistant: failed: ${error instanceof Error ? error.message : String(error)}`);
     return failed(502);
   }
 }
