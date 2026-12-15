@@ -6,6 +6,7 @@ import { ArrowRight, CalendarDays, FileText, MapPin, SlidersHorizontal } from 'l
 import SignedOutNotice from '../../components/ui/SignedOutNotice';
 import Alert from '../../components/ui/Alert';
 import Badge from '../../components/ui/Badge';
+import { HolidayBadge } from '../../components/Holidays';
 import { buttonClasses } from '../../components/ui/Button';
 import styles from './meetings.module.css';
 import EmptyArt from '../../components/art/EmptyArt';
@@ -125,11 +126,13 @@ function MeetingRow({ meeting, townName, timeZone }: { meeting: Meeting; townNam
             )}
           </div>
 
-          <div className="md:w-32 md:shrink-0 xl:w-36">
+          <div className="flex flex-wrap gap-1.5 md:w-32 md:shrink-0 xl:w-36">
             <Badge tone={documentCount > 0 ? 'success' : 'neutral'}>
               <FileText className="h-3.5 w-3.5" aria-hidden="true" />
               {plural(documentCount, 'document')}
             </Badge>
+            {/* Holiday reminders: a meeting on a state holiday. */}
+            <HolidayBadge startAt={meeting.start_at} timeZone={timeZone} />
           </div>
         </div>
 
