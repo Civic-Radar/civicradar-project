@@ -8,6 +8,10 @@ import { formatDashboardStart } from './dashboardMeetings';
 // It names meetings with [[meeting:ID]] markers that the page turns into
 // links, and says so when the data doesn't cover a question. Nothing is
 // stored: the conversation lives in the page.
+//
+// It uses its own key, ASSISTANT_API_KEY (and optional ASSISTANT_MODEL), kept
+// apart from ANTHROPIC_API_KEY, which the officials extraction uses, so the
+// two features never share a key or its credits.
 
 export const ASSISTANT_FAILED = "Sorry, I couldn't answer that right now. Please try again.";
 export const ASSISTANT_BUSY = "You've asked a lot of questions in a short time. Please wait a few minutes and try again.";
@@ -127,12 +131,12 @@ export type AssistantResult = { ok: true; reply: string } | { ok: false; reason:
 export async function askAssistant(context: string, turns: ChatTurn[], client?: AssistantClient): Promise<AssistantResult> {
   let api = client;
   if (!api) {
-    const apiKey = process.env.ANTHROPIC_API_KEY?.trim() || process.env.SUMMARY_API_KEY?.trim();
+    const apiKey = process.env.ASSISTANT_API_KEY?.trim();
     if (!apiKey) return { ok: false, reason: 'not_configured' };
     api = new Anthropic({ apiKey, timeout: ASSISTANT_TIMEOUT_MS, maxRetries: 1 });
   }
   const response = await api.messages.create({
-    model: process.env.ANTHROPIC_MODEL?.trim() || DEFAULT_ASSISTANT_MODEL,
+    model: process.env.ASSISTANT_MODEL?.trim() || DEFAULT_ASSISTANT_MODEL,
     max_tokens: ASSISTANT_MAX_TOKENS,
     output_config: { effort: 'low' },
     system: [
