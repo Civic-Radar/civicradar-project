@@ -84,7 +84,9 @@ const question = [{ role: 'user', content: "What's coming up this week?" }];
 
 beforeEach(() => {
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-key';
-  process.env.ANTHROPIC_API_KEY = 'test-anthropic-key';
+  process.env.ASSISTANT_API_KEY = 'test-assistant-key';
+  delete process.env.ANTHROPIC_API_KEY;
+  delete process.env.SUMMARY_API_KEY;
   vi.stubGlobal('React', React);
   create.mockReset();
   resetRateLimit();
@@ -159,7 +161,8 @@ describe('fails safely', () => {
   for (const [name, setup, status] of [
     ['the model call fails', () => create.mockRejectedValue(new Error('upstream secret')), 502],
     ['the model refuses', () => create.mockResolvedValue({ stop_reason: 'refusal', content: [] }), 502],
-    ['no API key is set', () => { delete process.env.ANTHROPIC_API_KEY; delete process.env.SUMMARY_API_KEY; }, 503],
+    ['ASSISTANT_API_KEY is not set', () => { delete process.env.ASSISTANT_API_KEY; }, 503],
+    ["only the extraction's ANTHROPIC_API_KEY is set", () => { delete process.env.ASSISTANT_API_KEY; process.env.ANTHROPIC_API_KEY = 'team-key'; process.env.SUMMARY_API_KEY = 'summary-key'; }, 503],
     ['the database fails', () => { failRpc = true; }, 500],
   ] as const) {
     it(`answers one fixed message when ${name}`, async () => {
