@@ -5,6 +5,7 @@
 // A topic shared by the member's organization is checked, marked "Shared by your
 // organization", and cannot be deselected.
 
+import OptionBox from './OptionBox';
 import SharedFollowLabel from './SharedFollowLabel';
 
 export type TopicChoice = {
@@ -21,11 +22,7 @@ export default function TopicOption({ topic, onToggle }: { topic: TopicChoice; o
   const describedBy = [descriptionId, sharedId].filter(Boolean).join(' ') || undefined;
 
   return (
-    <label
-      className={`flex min-h-12 items-center gap-3 rounded-md border border-line p-3 text-sm text-fg has-[:checked]:border-line-strong has-[:checked]:bg-accent-wash/50 ${
-        topic.shared ? 'cursor-default' : 'cursor-pointer'
-      }`}
-    >
+    <OptionBox locked={topic.shared}>
       <input
         type="checkbox"
         checked={topic.followed || Boolean(topic.shared)}
@@ -43,6 +40,6 @@ export default function TopicOption({ topic, onToggle }: { topic: TopicChoice; o
         ) : null}
         {sharedId ? <SharedFollowLabel id={sharedId} /> : null}
       </span>
-    </label>
+    </OptionBox>
   );
 }

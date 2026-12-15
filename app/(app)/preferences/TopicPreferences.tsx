@@ -6,11 +6,11 @@
 // SRS-108.3: topics shared by the member's organization are marked and cannot be deselected.
 
 import { Leaf } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
 import { alertClasses } from '../../components/ui/Alert';
 import { buttonClasses } from '../../components/ui/Button';
 import { cardClasses } from '../../components/ui/Card';
 import TopicOption, { type TopicChoice } from './TopicOption';
+import { usePreferenceForm } from './usePreferenceForm';
 
 type Topic = TopicChoice;
 
@@ -18,74 +18,30 @@ const LOAD_ERROR = 'Your followed topics could not be loaded. Please try again.'
 const SAVE_ERROR = 'Your followed topics could not be saved. Please try again.';
 
 export default function TopicPreferences({ onSaved }: { onSaved?: () => void } = {}) {
-  const [token, setToken] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
-  const [topics, setTopics] = useState<Topic[]>([]);
-
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [saveError, setSaveError] = useState('');
-  // Blocks a second save before the disabled button has re-rendered.
-  const saveInFlight = useRef(false);
-
-  useEffect(() => {
-    const stored = localStorage.getItem('access_token');
-    setToken(stored);
-    if (!stored) { setLoading(false); return; }
-    loadTopics(stored);
-  }, []);
-
-  async function loadTopics(accessToken: string) {
-    setLoading(true);
-    setLoadError('');
-    try {
-      const res = await fetch('/api/followed-topics', {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      const data = await res.json();
-      if (res.ok) setTopics(data.topics ?? []);
-      else setLoadError(data.error || LOAD_ERROR);
-    } catch {
-      setLoadError(LOAD_ERROR);
-    }
-    setLoading(false);
-  }
+  const form = usePreferenceForm<Topic[]>({
+    url: '/api/followed-topics',
+    read: (data) => (data.topics as Topic[] | undefined) ?? [],
+    loadError: LOAD_ERROR,
+    saveError: SAVE_ERROR,
+    // A rejected sign-in shows the route's error here; the towns section handles signing in.
+    signOutOn401: false,
+    onSaved,
+  });
+  const { token, loading, loadError, saving, saved, saveError } = form;
+  const topics = form.value ?? [];
 
   function toggleTopic(topicId: number) {
-    setSaved(false);
-    setSaveError('');
-    setTopics((current) =>
+    form.edit((current) =>
       current.map((topic) =>
         topic.topic_id === topicId && !topic.shared ? { ...topic, followed: !topic.followed } : topic,
       ),
     );
   }
 
-  async function handleSave(event: React.FormEvent<HTMLFormElement>) {
+  function handleSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!token || saveInFlight.current) return;
-    saveInFlight.current = true;
-    setSaving(true);
-    setSaved(false);
-    setSaveError('');
-    try {
-      const res = await fetch('/api/followed-topics', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        // Shared topics stay shared; only the member's own choices are sent.
-        body: JSON.stringify({
-          topic_ids: topics.filter((topic) => topic.followed && !topic.shared).map((topic) => topic.topic_id),
-        }),
-      });
-      const data = await res.json();
-      if (res.ok) { setTopics(data.topics ?? []); setSaved(true); onSaved?.(); }
-      else setSaveError(data.error || SAVE_ERROR);
-    } catch {
-      setSaveError(SAVE_ERROR);
-    }
-    saveInFlight.current = false;
-    setSaving(false);
+    // Shared topics stay shared; only the member's own choices are sent.
+    form.save({ topic_ids: topics.filter((topic) => topic.followed && !topic.shared).map((topic) => topic.topic_id) });
   }
 
   // The towns section already asks signed-out users to log in.
