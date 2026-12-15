@@ -3,6 +3,7 @@
 // organization is checked, marked "Shared by your organization", and cannot be
 // deselected.
 
+import OptionBox from './OptionBox';
 import SharedFollowLabel from './SharedFollowLabel';
 
 export type TownChoice = { town_id: number; name: string; followed: boolean; shared?: boolean };
@@ -11,11 +12,7 @@ export default function TownOption({ town, onToggle }: { town: TownChoice; onTog
   const sharedId = town.shared ? `town-shared-${town.town_id}` : undefined;
 
   return (
-    <label
-      className={`flex min-h-12 items-center gap-3 rounded-md border border-line p-3 text-sm text-fg has-[:checked]:border-line-strong has-[:checked]:bg-accent-wash/50 ${
-        town.shared ? 'cursor-default' : 'cursor-pointer'
-      }`}
-    >
+    <OptionBox locked={town.shared}>
       <input
         type="checkbox"
         checked={town.followed || Boolean(town.shared)}
@@ -28,6 +25,6 @@ export default function TownOption({ town, onToggle }: { town: TownChoice; onTog
         <span className="block">{town.name}</span>
         {sharedId ? <SharedFollowLabel id={sharedId} /> : null}
       </span>
-    </label>
+    </OptionBox>
   );
 }
