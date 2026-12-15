@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { X } from 'lucide-react';
 import {
   START_TOUR_EVENT,
@@ -150,6 +150,7 @@ export function TourCard({
 
 export default function Tutorial() {
   const pathname = usePathname();
+  const router = useRouter();
   const [index, setIndex] = useState<number | null>(null);
   const [spot, setSpot] = useState<Spot | null>(null);
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
@@ -178,11 +179,17 @@ export default function Tutorial() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
 
-  // "Take the tour" in the sidebar.
+  // "Take the tour" in the sidebar. The tour shows parts of the dashboard, so
+  // from any other page it goes there first (the welcome card has no target,
+  // so the dashboard is in place by the next step).
   useEffect(() => {
-    window.addEventListener(START_TOUR_EVENT, open);
-    return () => window.removeEventListener(START_TOUR_EVENT, open);
-  }, [open]);
+    const start = () => {
+      if (window.location.pathname !== '/dashboard') router.push('/dashboard');
+      open();
+    };
+    window.addEventListener(START_TOUR_EVENT, start);
+    return () => window.removeEventListener(START_TOUR_EVENT, start);
+  }, [open, router]);
 
   // Light up this step's item and place the card next to it; follow resizes.
   useLayoutEffect(() => {
@@ -264,7 +271,7 @@ export default function Tutorial() {
         onSkip={close}
         cardRef={cardRef}
         primaryRef={primaryRef}
-        inMenu={TOUR_STEPS[index].target !== null && spot === null}
+        inMenu={TOUR_STEPS[index].target !== null && !TOUR_STEPS[index].onDashboard && spot === null}
         style={position ? { top: position.top, left: position.left } : { visibility: 'hidden' }}
       />
     </>

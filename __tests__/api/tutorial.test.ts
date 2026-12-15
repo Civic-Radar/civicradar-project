@@ -23,9 +23,9 @@ beforeEach(() => vi.stubGlobal('React', React));
 afterEach(() => vi.unstubAllGlobals());
 
 describe('the steps', () => {
-  it('welcomes, walks through 7 parts of the sidebar, and closes', () => {
+  it('welcomes, walks through 10 parts of the sidebar and dashboard, and closes', () => {
     expect(TOUR_STEPS.map((s) => s.target)).toEqual([
-      null, '/dashboard', '/meetings', '/search', '/directory', '/alerts', '/preferences', 'theme', null,
+      null, '/dashboard', 'calendar', 'assistant', '/meetings', '/search', '/directory', '/letters', '/alerts', '/preferences', 'theme', null,
     ]);
     expect(TOUR_STEPS[0].title).toBe('Welcome to Civic Radar');
     expect(TOUR_STEPS.at(-1)!.title).toBe("You're all set");
@@ -74,9 +74,9 @@ describe('the card', () => {
     expect(html).toContain('aria-label="Close the tour"');
   });
 
-  it('shows "Step 3 of 7" with Back and Next in the middle', () => {
+  it('shows "Step 3 of 10" with Back and Next in the middle', () => {
     const html = card(3);
-    expect(html).toContain('Step 3 of 7');
+    expect(html).toContain('Step 3 of 10');
     expect(html).toContain('>Back<');
     expect(html).toContain('>Next<');
   });
@@ -110,5 +110,26 @@ describe('where the card goes', () => {
     const narrow = { width: 400, height: 800 };
     expect(placeCard({ top: 100, left: 20, width: 300, height: 40 }, size, narrow).top).toBe(100 + 40 + 14);
     expect(placeCard(null, size, viewport)).toEqual({ top: 310, left: 480 });
+  });
+});
+
+describe('Sprint 7 features in the tour', () => {
+  it('covers the calendar, assistant, letters, search suggestions, topic colors, holidays and discussions', () => {
+    const text = TOUR_STEPS.map((s) => `${s.title} ${s.body}`).join(' ');
+    for (const words of ['Your calendar', 'Ask Civic Radar', 'Write a letter', 'suggestion', 'its own color', 'holiday', 'discussion']) {
+      expect(text).toContain(words);
+    }
+  });
+
+  it('marks the calendar and assistant on the dashboard, and never says they are in the menu', () => {
+    expect(readFileSync('app/(app)/dashboard/MeetingCalendar.tsx', 'utf8')).toContain('data-tour="calendar"');
+    expect(readFileSync('app/(app)/dashboard/Assistant.tsx', 'utf8')).toContain('data-tour="assistant"');
+    expect(TOUR_STEPS.filter((s) => s.onDashboard).map((s) => s.target)).toEqual(['calendar', 'assistant']);
+    expect(readFileSync('app/components/Tutorial.tsx', 'utf8')).toContain('!TOUR_STEPS[index].onDashboard && spot === null');
+  });
+
+  it('goes to the dashboard first when started from another page', () => {
+    const tutorial = readFileSync('app/components/Tutorial.tsx', 'utf8');
+    expect(tutorial).toContain("if (window.location.pathname !== '/dashboard') router.push('/dashboard');");
   });
 });
