@@ -1,0 +1,240 @@
+// SRS-406.1: the resident's delivery choice (Individual, Weekly digest, or Both)
+// is stored for each of the three email types when they save email preferences.
+import { createRequire } from 'node:module';
+import * as React from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// @types/react-dom is not installed, so react-dom/server is loaded with only the one function used here.
+const { renderToStaticMarkup } = createRequire(import.meta.url)('react-dom/server') as {
+  renderToStaticMarkup: (element: React.ReactElement) => string;
+};
+
+type Result = { data?: unknown; error: { message: string } | null };
+type Call = { table: string; method: string; args: unknown[] };
+type Row = { user_id: string; upcoming_delivery: string; materials_delivery: string; records_delivery: string; delivery_state: string; digest_time_zone: string };
+
+// A small stand-in for email_preferences: upsert writes the row the way
+// PostgREST does (insert with table defaults, or update only the given
+// columns), and select reads it back. Other tables answer from db.results.
+const db = vi.hoisted(() => ({
+  rows: new Map<string, Row>(),
+  results: {} as Record<string, Result>,
+  calls: [] as Call[],
+}));
+
+vi.mock('../../lib/supabase', () => {
+  function chain(table: string) {
+    let operation = '';
+    let payload: Record<string, string> | null = null;
+    const filters: Record<string, unknown> = {};
+    const builder: Record<string, unknown> = {};
+    for (const method of ['select', 'upsert', 'insert', 'eq']) {
+      builder[method] = (...args: unknown[]) => {
+        if (!operation) operation = method;
+        if (method === 'upsert') payload = args[0] as Record<string, string>;
+        if (method === 'eq') filters[args[0] as string] = args[1];
+        db.calls.push({ table, method, args });
+        return builder;
+      };
+    }
+    builder.then = (resolve: (value: Result) => unknown, reject: (reason: unknown) => unknown) => {
+      const key = `${table}.${operation}`;
+      let result: Result = db.results[key] ?? { data: null, error: null };
+      if (!db.results[key] && table === 'email_preferences' && operation === 'upsert' && payload) {
+        const existing = db.rows.get(payload.user_id);
+        db.rows.set(payload.user_id, {
+          ...(existing ?? { delivery_state: 'Active', digest_time_zone: 'America/New_York' }),
+          ...payload,
+        } as Row);
+      }
+      if (!db.results[key] && table === 'email_preferences' && operation === 'select') {
+        const row = db.rows.get(filters.user_id as string);
+        result = { data: row ? [row] : [], error: null };
+      }
+      return Promise.resolve(result).then(resolve, reject);
+    };
+    return builder;
+  }
+
+  return {
+    getSupabaseClient: vi.fn(() => ({
+      auth: {
+        getUser: vi.fn(async (token: string) => {
+          if (token === 'valid-token') return { data: { user: { id: 'user-123', email: 'resident@example.com' } }, error: null };
+          return { data: { user: null }, error: { message: 'Invalid token' } };
+        }),
+      },
+      from: vi.fn((table: string) => chain(table)),
+    })),
+  };
+});
+
+import { GET, PUT } from '../../app/api/email-preferences/route';
+import { EmailChoiceFields } from '../../app/(app)/preferences/EmailPreferences';
+import {
+  choicesFromRow,
+  DEFAULT_DELIVERY,
+  EMAIL_TYPES,
+  parseDeliveryChoices,
+  rowFromChoices,
+} from '../../lib/emailPreferences';
+
+const dbError = { message: 'relation "email_preferences" does not exist (42P01)' };
+
+function req(method: string, body?: unknown, token: string | null = 'valid-token') {
+  return new Request('http://localhost/api/email-preferences', {
+    method,
+    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
+  });
+}
+
+const writes = () => db.calls.filter((call) => call.method === 'upsert' || call.method === 'insert');
+
+beforeEach(() => {
+  vi.stubGlobal('React', React);
+  vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-service-role-key');
+  db.rows.clear();
+  db.results = {};
+  db.calls.length = 0;
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe('Email choice per type (SRS-406.1)', () => {
+  it('keeps all three choices after saving and reopening email preferences', async () => {
+    const chosen = { upcoming: 'Individual', materials: 'Weekly digest', records: 'Both' };
+
+    const saved = await PUT(req('PUT', chosen));
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toEqual({ choices: chosen });
+
+    const reopened = await GET(req('GET'));
+    expect(reopened.status).toBe(200);
+    expect(await reopened.json()).toEqual({ choices: chosen });
+  });
+
+  it('shows Weekly digest for every type before the resident has saved, without saving anything', async () => {
+    const response = await GET(req('GET'));
+
+    expect(await response.json()).toEqual({
+      choices: { upcoming: 'Weekly digest', materials: 'Weekly digest', records: 'Weekly digest' },
+    });
+    expect(writes()).toEqual([]);
+  });
+
+  it('changes only the three choices on a later save, keeping the delivery state and digest time zone', async () => {
+    db.rows.set('user-123', {
+      user_id: 'user-123',
+      upcoming_delivery: 'Both',
+      materials_delivery: 'Both',
+      records_delivery: 'Both',
+      delivery_state: 'Off',
+      digest_time_zone: 'America/Chicago',
+    });
+
+    await PUT(req('PUT', { upcoming: 'Individual', materials: 'Individual', records: 'Weekly digest' }));
+
+    expect(db.rows.get('user-123')).toMatchObject({
+      upcoming_delivery: 'Individual',
+      materials_delivery: 'Individual',
+      records_delivery: 'Weekly digest',
+      delivery_state: 'Off',
+      digest_time_zone: 'America/Chicago',
+    });
+    const upsert = db.calls.find((call) => call.table === 'email_preferences' && call.method === 'upsert')!;
+    expect(Object.keys(upsert.args[0] as object).sort()).toEqual(['materials_delivery', 'records_delivery', 'upcoming_delivery', 'user_id']);
+    expect(upsert.args[1]).toEqual({ onConflict: 'user_id' });
+  });
+
+  it('records the save as a settings change in the activity history (SRS-105.1)', async () => {
+    await PUT(req('PUT', { upcoming: 'Both', materials: 'Both', records: 'Both' }));
+
+    const activity = db.calls.find((call) => call.table === 'account_activity' && call.method === 'insert');
+    expect(activity?.args[0]).toEqual({ user_id: 'user-123', activity_type: 'Settings change' });
+  });
+});
+
+describe('PUT /api/email-preferences rejects a bad save', () => {
+  it.each([
+    ['a missing type', { upcoming: 'Individual', materials: 'Both' }],
+    ['an unknown choice', { upcoming: 'Daily', materials: 'Both', records: 'Both' }],
+    ['a lower-case choice', { upcoming: 'individual', materials: 'Both', records: 'Both' }],
+    ['a list', ['Individual', 'Both', 'Both']],
+    ['not JSON', 'not json'],
+  ])('with %s, and saves nothing', async (_label, body) => {
+    const response = await PUT(req('PUT', body));
+
+    expect(response.status).toBe(400);
+    expect(writes()).toEqual([]);
+  });
+});
+
+describe('sign-in and database errors', () => {
+  it.each([
+    ['GET', () => GET(req('GET', undefined, null))],
+    ['PUT', () => PUT(req('PUT', { upcoming: 'Both', materials: 'Both', records: 'Both' }, null))],
+    ['GET with a bad token', () => GET(req('GET', undefined, 'expired'))],
+  ])('%s without a valid token is refused', async (_label, send) => {
+    const response = await send();
+    expect(response.status).toBe(401);
+    expect(writes()).toEqual([]);
+  });
+
+  it('says the preferences could not be loaded when the read fails', async () => {
+    db.results['email_preferences.select'] = { error: dbError };
+
+    const response = await GET(req('GET'));
+
+    expect(response.status).toBe(500);
+    expect((await response.json()).error).toBe('Your email preferences could not be loaded. Please try again.');
+  });
+
+  it('says the preferences could not be saved when the write fails', async () => {
+    db.results['email_preferences.upsert'] = { error: dbError };
+
+    const response = await PUT(req('PUT', { upcoming: 'Both', materials: 'Both', records: 'Both' }));
+
+    expect(response.status).toBe(500);
+    expect((await response.json()).error).toBe('Your email preferences could not be saved. Please try again.');
+  });
+});
+
+describe('lib/emailPreferences', () => {
+  it('reads a stored row, and shows the default for a missing row or an unknown value', () => {
+    expect(choicesFromRow({ upcoming_delivery: 'Individual', materials_delivery: 'Both', records_delivery: 'Weekly digest' })).toEqual({
+      upcoming: 'Individual',
+      materials: 'Both',
+      records: 'Weekly digest',
+    });
+    expect(choicesFromRow(null)).toEqual({ upcoming: DEFAULT_DELIVERY, materials: DEFAULT_DELIVERY, records: DEFAULT_DELIVERY });
+    expect(choicesFromRow({ upcoming_delivery: 'Daily', materials_delivery: 'Both', records_delivery: 'Both' }).upcoming).toBe(DEFAULT_DELIVERY);
+  });
+
+  it('turns choices into the three columns and back', () => {
+    const choices = { upcoming: 'Both', materials: 'Individual', records: 'Weekly digest' } as const;
+    expect(choicesFromRow(rowFromChoices(choices))).toEqual(choices);
+    expect(parseDeliveryChoices({ ...choices, extra: 'ignored' })).toEqual(choices);
+  });
+});
+
+describe('Email section on Preferences', () => {
+  it('lists the three email types, each with Individual, Weekly digest, and Both, and checks the saved one', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(EmailChoiceFields, {
+        choices: { upcoming: 'Individual', materials: 'Weekly digest', records: 'Both' },
+        onChange: () => {},
+      }),
+    );
+
+    for (const type of EMAIL_TYPES) expect(html).toContain(type.label);
+    expect((html.match(/type="radio"/g) ?? []).length).toBe(9);
+    const checked = [...html.matchAll(/<input[^>]*checked=""[^>]*>/g)].map((m) => m[0]);
+    expect(checked.some((tag) => tag.includes('name="email-upcoming"') && tag.includes('value="Individual"'))).toBe(true);
+    expect(checked.some((tag) => tag.includes('name="email-materials"') && tag.includes('value="Weekly digest"'))).toBe(true);
+    expect(checked.some((tag) => tag.includes('name="email-records"') && tag.includes('value="Both"'))).toBe(true);
+    expect((html.match(/checked=""/g) ?? []).length).toBe(3);
+  });
+});
