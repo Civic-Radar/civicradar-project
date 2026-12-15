@@ -26,6 +26,7 @@ import FollowMeetingButton from './FollowMeetingButton';
 import MeetingRecordings from './MeetingRecordings';
 import { useMeetingDetails, type AgendaItem, type MeetingDetails, type MeetingDocument, type MeetingRecording } from './useMeetingDetails';
 import { topicClass } from '../../../../lib/topicColors';
+import { HolidayNote } from '../../../components/Holidays';
 
 // SRS-502.3: a detail the source omits is marked as not provided.
 const NOT_PROVIDED = 'Not provided by the source';
@@ -381,6 +382,9 @@ function MeetingOverview({ meeting, documents, agendaItems, recordings, followed
           ) : null}
         </div>
       </header>
+
+      {/* Holiday reminders: this meeting falls on a state holiday. */}
+      <HolidayNote startAt={meeting.start_at} timeZone={meeting.meeting_time_zone} />
 
       <div className="mt-8 flex flex-col gap-8 lg:flex-row lg:items-start">
         <div className="min-w-0 flex-1">
