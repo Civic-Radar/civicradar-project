@@ -37,7 +37,7 @@ export default function TitleSearch({
       <label className="min-w-0 flex-1">
         <span className="sr-only">{TITLE_SEARCH_LABEL}</span>
         <span className="relative block">
-          <Search aria-hidden="true" className="pointer-events-none absolute left-5 top-1/2 h-5 w-5 -translate-y-1/2 text-fg-muted" />
+          <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle" />
           <input
             type="search"
             name="title"
@@ -45,18 +45,18 @@ export default function TitleSearch({
             onChange={(event) => onQueryChange(event.target.value)}
             placeholder={TITLE_SEARCH_LABEL}
             autoComplete="off"
-            className={inputClasses('min-h-14 rounded-lg pl-14 text-base')}
+            className={inputClasses('min-h-11 pl-9')}
           />
         </span>
       </label>
-      <button type="submit" className={buttonClasses({ variant: 'secondary', className: 'min-h-14 rounded-lg' })}>
+      <button type="submit" className={buttonClasses({ variant: 'secondary' })}>
         Search
       </button>
       {searchActive ? (
         <button
           type="button"
           onClick={onClear}
-          className="inline-flex min-h-14 shrink-0 items-center px-2 text-sm font-semibold text-accent hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="inline-flex min-h-11 shrink-0 items-center px-2 text-sm font-semibold text-accent hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           {CLEAR_SEARCH_LABEL}
         </button>
