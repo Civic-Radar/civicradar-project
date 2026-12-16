@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { FailureReason } from './failureReasons';
 
 // An attempt still In progress this long after it started (or was last
 // claimed) has no job working on it, so POST /api/summaries/process may take it.
@@ -182,7 +183,8 @@ export type FinishResult =
   | 'document_not_pending'
   | { kind: 'retry'; nextAttempt: InProgressAttempt };
 
-export type AttemptFinish = { outcome: 'Succeeded'; summaryText: string } | { outcome: 'Failed' };
+// failureReason is stored on a Failed attempt (SRS-210.4); left out, none is stored.
+export type AttemptFinish = { outcome: 'Succeeded'; summaryText: string } | { outcome: 'Failed'; failureReason?: FailureReason };
 
 const FINISH_RESULTS = [
   'closed',
@@ -210,6 +212,7 @@ export async function finishAttempt(
     p_attempt_id: attemptId,
     p_outcome: finish.outcome,
     p_summary_text: finish.outcome === 'Succeeded' ? finish.summaryText : null,
+    ...(finish.outcome === 'Failed' && finish.failureReason ? { p_failure_reason: finish.failureReason } : {}),
   });
 
   if (error) {

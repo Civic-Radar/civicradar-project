@@ -1,5 +1,7 @@
 import { documentsMatchingTitle } from '../../documents/documentsMatchingTitle';
 import type { DocumentListEntry } from '../../documents/useDocuments';
+import type { FailureReasons } from '../../../admin/summaries/useFailureReasons';
+import { REASON_NOT_RECORDED } from '../../../../lib/summaries/failureReasons';
 
 export type QueueStatus = '' | DocumentListEntry['summary_status'];
 
@@ -12,4 +14,11 @@ export const QUEUE_STATUSES: DocumentListEntry['summary_status'][] = ['Complete'
 export function summaryQueueEntries(documents: DocumentListEntry[], term: string, status: QueueStatus): DocumentListEntry[] {
   const byStatus = status === '' ? documents : documents.filter((doc) => doc.summary_status === status);
   return documentsMatchingTitle(byStatus, term);
+}
+
+// The text shown for a Failed document: its last attempt's reason, or
+// "Reason not recorded" when there is none. null when reasons are not loaded.
+export function failureReasonText(documentId: number, reasons: FailureReasons | null): string | null {
+  if (!reasons) return null;
+  return reasons[String(documentId)] ?? REASON_NOT_RECORDED;
 }
