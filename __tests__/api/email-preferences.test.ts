@@ -70,12 +70,14 @@ vi.mock('../../lib/supabase', () => {
 });
 
 import { GET, PUT } from '../../app/api/email-preferences/route';
-import { EmailChoiceFields, TimeZoneField } from '../../app/(app)/preferences/EmailPreferences';
+import { DigestScheduleSummary, EmailChoiceFields, TimeZoneField } from '../../app/(app)/preferences/EmailPreferences';
 import {
   choicesFromRow,
   DEFAULT_DELIVERY,
   EMAIL_TYPES,
   parseDeliveryChoices,
+  deliveryStateFromRow,
+  describeNextDigest,
   nextDigestAt,
   rowFromChoices,
   timeZoneFromRow,
@@ -119,11 +121,11 @@ describe('Email choice per type (SRS-406.1)', () => {
 
     const saved = await PUT(req('PUT', chosen));
     expect(saved.status).toBe(200);
-    expect(await saved.json()).toEqual({ choices: chosen, timeZone: 'America/New_York', nextDigestAt: NEXT_SUNDAY_6PM_EASTERN });
+    expect(await saved.json()).toEqual({ choices: chosen, timeZone: 'America/New_York', nextDigestAt: NEXT_SUNDAY_6PM_EASTERN, deliveryState: 'Active' });
 
     const reopened = await GET(req('GET'));
     expect(reopened.status).toBe(200);
-    expect(await reopened.json()).toEqual({ choices: chosen, timeZone: 'America/New_York', nextDigestAt: NEXT_SUNDAY_6PM_EASTERN });
+    expect(await reopened.json()).toEqual({ choices: chosen, timeZone: 'America/New_York', nextDigestAt: NEXT_SUNDAY_6PM_EASTERN, deliveryState: 'Active' });
   });
 
   it('shows Weekly digest for every type before the resident has saved, without saving anything', async () => {
@@ -133,6 +135,7 @@ describe('Email choice per type (SRS-406.1)', () => {
       choices: { upcoming: 'Weekly digest', materials: 'Weekly digest', records: 'Weekly digest' },
       timeZone: 'America/New_York', // SRS-408.7: the table default
       nextDigestAt: NEXT_SUNDAY_6PM_EASTERN, // SRS-408.8
+      deliveryState: 'Active', // SRS-408.9: the table default
     });
     expect(writes()).toEqual([]);
   });
@@ -392,5 +395,72 @@ describe('nextDigestAt (SRS-408.8)', () => {
     expect(at('2026-12-15T15:00:00Z', 'Asia/Tokyo')).toBe('2026-12-20T09:00:00.000Z'); // Sun 6 PM JST
     expect(at('2026-12-20T08:00:00Z', 'Asia/Tokyo')).toBe('2026-12-20T09:00:00.000Z'); // Sun 5 PM JST, Sat in New York
     expect(at('2026-12-15T15:00:00Z', 'UTC')).toBe('2026-12-20T18:00:00.000Z');
+  });
+});
+
+describe('Digest schedule display (SRS-408.9)', () => {
+  const draw = (schedule: { timeZone: string; nextDigestAt: string; deliveryState: 'Active' | 'Paused' | 'Off' }) =>
+    renderToStaticMarkup(React.createElement(DigestScheduleSummary, { schedule })).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+
+  it('shows America/New_York, the next Sunday 6:00 PM digest with that date\'s UTC offset, and Active', async () => {
+    db.rows.set('user-123', {
+      user_id: 'user-123', upcoming_delivery: 'Both', materials_delivery: 'Both', records_delivery: 'Both',
+      delivery_state: 'Active', digest_time_zone: 'America/New_York',
+    });
+
+    const body = await (await GET(req('GET'))).json();
+    expect(body).toMatchObject({ timeZone: 'America/New_York', nextDigestAt: NEXT_SUNDAY_6PM_EASTERN, deliveryState: 'Active' });
+
+    const text = draw({ timeZone: body.timeZone, nextDigestAt: body.nextDigestAt, deliveryState: body.deliveryState });
+    expect(text).toContain('Digest schedule');
+    expect(text).toContain('Time zone America/New_York');
+    expect(text).toContain('Next digest Sunday, December 20, 2026, 6:00 PM (UTC-05:00)');
+    expect(text).toContain('Delivery Active');
+  });
+
+  it('returns Paused and Off as saved, and Active when there is no row or the value is unknown', async () => {
+    for (const state of ['Paused', 'Off']) {
+      db.rows.set('user-123', {
+        user_id: 'user-123', upcoming_delivery: 'Both', materials_delivery: 'Both', records_delivery: 'Both',
+        delivery_state: state, digest_time_zone: 'America/New_York',
+      });
+      expect((await (await GET(req('GET'))).json()).deliveryState).toBe(state);
+    }
+    // The route asks the database for the state, rather than relying on a default.
+    const selected = db.calls.filter((call) => call.table === 'email_preferences' && call.method === 'select').map((call) => String(call.args[0]));
+    expect(selected.every((columns) => columns.split(',').map((c) => c.trim()).includes('delivery_state'))).toBe(true);
+    db.rows.clear();
+    expect((await (await GET(req('GET'))).json()).deliveryState).toBe('Active');
+    expect(deliveryStateFromRow({ delivery_state: 'Snoozed' })).toBe('Active');
+    expect(deliveryStateFromRow(null)).toBe('Active');
+  });
+
+  it('shows Paused and Off with what they mean', () => {
+    expect(draw({ timeZone: 'America/New_York', nextDigestAt: NEXT_SUNDAY_6PM_EASTERN, deliveryState: 'Paused' }))
+      .toContain('Delivery Paused · No emails until you resume');
+    expect(draw({ timeZone: 'America/New_York', nextDigestAt: NEXT_SUNDAY_6PM_EASTERN, deliveryState: 'Off' }))
+      .toContain('Delivery Off · No emails are sent');
+  });
+
+  it('gives the UTC offset of the digest\'s own date, so a summer digest shows daylight time', () => {
+    expect(describeNextDigest('America/New_York', '2026-12-20T23:00:00Z')).toEqual({
+      when: 'Sunday, December 20, 2026, 6:00 PM', offset: 'UTC-05:00',
+    });
+    expect(describeNextDigest('America/New_York', '2026-07-19T22:00:00Z')).toEqual({
+      when: 'Sunday, July 19, 2026, 6:00 PM', offset: 'UTC-04:00',
+    });
+  });
+
+  it('writes the offset the same way for every zone, including half hours and UTC', () => {
+    expect(describeNextDigest('Asia/Kolkata', '2026-12-20T12:30:00Z')).toEqual({ when: 'Sunday, December 20, 2026, 6:00 PM', offset: 'UTC+05:30' });
+    expect(describeNextDigest('America/St_Johns', '2026-12-20T21:30:00Z').offset).toBe('UTC-03:30');
+    expect(describeNextDigest('UTC', '2026-12-20T18:00:00Z')).toEqual({ when: 'Sunday, December 20, 2026, 6:00 PM', offset: 'UTC+00:00' });
+  });
+
+  it('shows the saved schedule from the route, which changes only after a save', async () => {
+    const saved = await (await PUT(req('PUT', { upcoming: 'Both', materials: 'Both', records: 'Both', timeZone: 'America/Chicago' }))).json();
+    const text = draw({ timeZone: saved.timeZone, nextDigestAt: saved.nextDigestAt, deliveryState: saved.deliveryState });
+    expect(text).toContain('Time zone America/Chicago');
+    expect(text).toContain('Next digest Sunday, December 20, 2026, 6:00 PM (UTC-06:00)');
   });
 });
