@@ -8,7 +8,8 @@ export const SCOPE_OPTIONS: { value: DocumentScope; label: string }[] = [
   { value: 'all', label: 'All towns' },
 ];
 
-// Two radio buttons drawn as one segmented control. Native radios keep arrow-key
+// Two radio buttons drawn like the Meetings page's Upcoming / Past buttons
+// (MeetingTimeToggle): equal columns, the selected one filled. Native radios keep arrow-key
 // movement and the selected state for screen readers. The page owns the state.
 export default function ScopeControl({
   scope,
@@ -20,9 +21,9 @@ export default function ScopeControl({
   return (
     <fieldset className="min-w-0">
       <legend className="sr-only">{SCOPE_CONTROL_LABEL}</legend>
-      <div className="inline-flex rounded-xl bg-raised p-1">
+      <div className="grid w-full grid-cols-2 gap-2 sm:max-w-md">
         {SCOPE_OPTIONS.map((option) => (
-          <label key={option.value} className="relative">
+          <label key={option.value} className="relative block">
             <input
               type="radio"
               name="document-scope"
@@ -31,7 +32,7 @@ export default function ScopeControl({
               onChange={() => onScopeChange(option.value)}
               className="peer sr-only"
             />
-            <span className="inline-flex min-h-11 cursor-pointer items-center rounded-lg px-6 text-base font-medium text-fg transition-colors hover:bg-card/60 peer-checked:bg-card peer-checked:shadow-sm peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent">
+            <span className="flex min-h-11 w-full cursor-pointer items-center justify-center rounded-lg border border-line bg-card px-3 py-2 text-sm font-semibold text-fg transition-colors hover:bg-raised peer-checked:border-accent-strong peer-checked:bg-accent-strong peer-checked:text-on-dark peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent">
               {option.label}
             </span>
           </label>

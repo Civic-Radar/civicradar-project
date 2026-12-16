@@ -85,11 +85,11 @@ describe('Documents page: scope control display (SRS-213.1)', () => {
     expect(markup.indexOf('name="document-scope"')).toBeLessThan(markup.indexOf(SETUP_MESSAGE));
   });
 
-  it('shows the control to a user who follows towns, above the filters and the list', () => {
+  it('shows the control to a user who follows towns, under the filters (as on the Meetings page) and above the list', () => {
     const markup = render({ status: 'loaded', documents: [entry(1), entry(2)], followsTowns: true });
 
     expect(scopeOptions(markup)).toHaveLength(2);
-    expect(markup.indexOf('name="document-scope"')).toBeLessThan(markup.indexOf('<select'));
+    expect(markup.indexOf('<select')).toBeLessThan(markup.indexOf('name="document-scope"'));
     expect(markup.indexOf('name="document-scope"')).toBeLessThan(markup.indexOf('<li'));
   });
 

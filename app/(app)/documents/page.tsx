@@ -64,16 +64,50 @@ export default function DocumentsPage() {
       ? documentsMatchingTitle(documentsOfType(state.documents, selectedType), titleSearch.submittedTerm)
       : [];
 
+  // The type filter and title search show with a document list, never with the setup message (SRS-201.3).
+  const showFilters = state.status === 'loaded' && !(scope === 'followed' && !state.followsTowns);
+
   return (
     <main className="min-w-0 flex-1 p-4 text-fg sm:p-8">
-      <p className="mb-3 text-xs font-semibold uppercase tracking-[0.17em] text-accent-strong">The public record</p>
-      <h1 className="font-display text-4xl font-normal leading-tight tracking-tight sm:text-[3.5rem]">Documents</h1>
-      <p className="mt-4 text-base text-fg-muted">A little more context for the decisions happening around you.</p>
+      <p className="mb-3 text-xs font-semibold uppercase tracking-[0.17em] text-accent">The public record</p>
+      <h1 className="font-display text-4xl font-normal leading-tight tracking-tight sm:text-5xl">Documents</h1>
+      <p className="mt-3 text-sm text-fg-muted">A little more context for the decisions happening around you.</p>
+
+      {/* The same layout as the Meetings page: the dropdown first, the two scope buttons
+          under it, then the count line. The filters show once there are documents to filter. */}
+      {showFilters ? (
+        <div className="mt-8 flex flex-wrap gap-3">
+          <label className="w-full sm:w-64">
+            <span className="sr-only">Document type</span>
+            <select
+              value={selectedType}
+              onChange={(event) => setSelectedType(event.target.value)}
+              className="min-h-11 w-full rounded-md border border-line bg-card px-3 text-fg"
+            >
+              <option value="">All documents</option>
+              {DOCUMENT_TYPES.map((type) => (
+                <option key={type} value={type}>{type}</option>
+              ))}
+            </select>
+          </label>
+          {/* SRS-216.1: the Search by title field, above the count and the list. */}
+          <TitleSearch
+            query={titleSearch.query}
+            onQueryChange={titleSearch.type}
+            onSubmit={titleSearch.submit}
+            searchActive={titleSearch.submittedTerm !== ''}
+            onClear={titleSearch.clear}
+          />
+        </div>
+      ) : state.status === 'loading' ? (
+        // Holds the filter row's place while a scope loads, so the scope buttons never move when one is chosen.
+        <div className="mt-8 h-12" aria-hidden="true" />
+      ) : null}
 
       {/* SRS-213.1: the scope control shows for every signed-in user, including one who
           follows zero towns, so it sits above the setup message and the list. */}
       {state.status !== 'signedOut' ? (
-        <div className="mt-8">
+        <div className={showFilters || state.status === 'loading' ? 'mt-4' : 'mt-8'}>
           <ScopeControl scope={scope} onScopeChange={setScope} />
         </div>
       ) : null}
@@ -100,30 +134,6 @@ export default function DocumentsPage() {
         </section>
       ) : (
         <>
-          <div className="mt-8 flex flex-wrap gap-4">
-            {/* SRS-216.1: the Search by title field, above the count and the list. */}
-            <TitleSearch
-              query={titleSearch.query}
-              onQueryChange={titleSearch.type}
-              onSubmit={titleSearch.submit}
-              searchActive={titleSearch.submittedTerm !== ''}
-              onClear={titleSearch.clear}
-            />
-            <label className="w-full sm:w-60">
-              <span className="sr-only">Document type</span>
-              <select
-                value={selectedType}
-                onChange={(event) => setSelectedType(event.target.value)}
-                className="min-h-14 w-full cursor-pointer rounded-lg border border-line bg-card px-4 text-base text-fg"
-              >
-                <option value="">All documents</option>
-                {DOCUMENT_TYPES.map((type) => (
-                  <option key={type} value={type}>{type}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-
           <div className="mt-6 flex flex-wrap items-center justify-between gap-2 pt-2 text-sm text-fg-muted">
             {/* SRS-219.1 and SRS-219.2: "Showing M of N documents" while a title search is active. */}
             <p>{documentCountText(documents.length, state.documents.length, titleSearch.submittedTerm !== '')}</p>
