@@ -124,3 +124,64 @@ export function invalidTimeZoneMessage(entered: string): string {
   const shown = entered.trim() ? `"${entered.trim()}"` : 'That';
   return `${shown} is not a time zone we recognize. Choose one from the list, like America/Chicago. Your saved time zone was kept.`;
 }
+
+// ---------------------------------------------------------------------------
+// SRS-408.8, EG, Default digest time zone
+// A resident's email preferences start with the digest time zone
+// America/New_York (the table default, and DEFAULT_TIME_ZONE above when there is
+// no row yet). The weekly digest goes out Sunday at 6:00 PM in that zone.
+// ---------------------------------------------------------------------------
+
+const DIGEST_WEEKDAY = 'Sun';
+const DIGEST_HOUR = 18; // 6:00 PM
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** The wall-clock date and time in `timeZone` at `instant`. */
+function wallClock(timeZone: string, instant: number) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    weekday: 'short',
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+    second: 'numeric',
+  }).formatToParts(new Date(instant));
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? '';
+  return {
+    weekday: WEEKDAYS.indexOf(get('weekday')),
+    year: Number(get('year')),
+    month: Number(get('month')),
+    day: Number(get('day')),
+    hour: Number(get('hour')),
+    minute: Number(get('minute')),
+    second: Number(get('second')),
+  };
+}
+
+/** How far `timeZone` is ahead of UTC at `instant`, in milliseconds. */
+function offsetAt(timeZone: string, instant: number): number {
+  const w = wallClock(timeZone, instant);
+  return Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute, w.second) - Math.floor(instant / 1000) * 1000;
+}
+
+/**
+ * When the next weekly digest goes out: the first Sunday 6:00 PM in `timeZone`
+ * after `now`. A digest due exactly now counts as sent, so the answer is always
+ * in the future. Daylight saving is followed (6:00 PM EDT or EST, as it falls).
+ */
+export function nextDigestAt(timeZone: string, now: Date): Date {
+  const local = wallClock(timeZone, now.getTime());
+  let days = (WEEKDAYS.indexOf(DIGEST_WEEKDAY) - local.weekday + 7) % 7;
+  const pastSixToday = local.hour * 3600 + local.minute * 60 + local.second >= DIGEST_HOUR * 3600;
+  if (days === 0 && pastSixToday) days = 7;
+
+  // 6:00 PM on that date as if it were UTC, shifted by the zone's offset on that
+  // date. Clocks change around 2:00 AM local, never between 6:00 PM UTC and
+  // 6:00 PM local on a Sunday, so the offset read at the first instant is the
+  // offset at the answer.
+  const wall = Date.UTC(local.year, local.month - 1, local.day + days, DIGEST_HOUR);
+  return new Date(wall - offsetAt(timeZone, wall));
+}
