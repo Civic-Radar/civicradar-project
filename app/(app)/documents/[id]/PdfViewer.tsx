@@ -22,7 +22,7 @@ export function PdfLoadFailure({ sourceUrl }: { sourceUrl: string | null }) {
   return (
     <div
       role="alert"
-      className="flex min-h-[220px] flex-col items-center justify-center gap-3 rounded-xl border border-line bg-card px-6 py-12 text-center shadow-sm"
+      className="order-2 flex min-h-[220px] flex-col items-center justify-center gap-3 rounded-b-xl border border-t-0 border-line bg-raised px-6 py-12 text-center"
     >
       <FileWarning className="h-8 w-8 text-warning" strokeWidth={1.5} aria-hidden="true" />
       <p className="max-w-prose font-semibold text-fg">{PDF_LOAD_FAILURE_MESSAGE}</p>
@@ -46,7 +46,7 @@ export default function PdfViewer({ pdfUrl, sourceUrl }: { pdfUrl: string | null
     <iframe
       title="Document PDF"
       src={`${pdfUrl}#page=1`}
-      className="block h-[75vh] min-h-[420px] w-full rounded-xl border border-line bg-card shadow-sm"
+      className="order-2 block h-[75vh] min-h-[420px] w-full rounded-b-xl border border-t-0 border-line bg-raised"
     />
   );
 }

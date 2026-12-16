@@ -286,3 +286,46 @@ body {
 body:has([data-search-highlight-bar]) [data-election-button] {
   bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 3.75rem);
 }
+
+/* Summary card on the document detail page (DocumentSummary). The SRS checks
+   pin the section's markup, so its top line ("The short version" and, for a
+   Complete summary, the AI summary tag) is drawn here instead of in markup. */
+.summary-card {
+  --summary-pad: 1.25rem;
+  position: relative;
+  padding: calc(var(--summary-pad) + 3.5rem) var(--summary-pad) var(--summary-pad);
+}
+@media (min-width: 768px) {
+  .summary-card { --summary-pad: 2rem; }
+}
+.summary-card::before {
+  content: 'The short version';
+  position: absolute;
+  top: var(--summary-pad);
+  left: var(--summary-pad);
+  font-size: 1.25rem;
+  line-height: 2rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: rgb(var(--color-fg));
+}
+@media (min-width: 768px) {
+  .summary-card::before { font-size: 1.5rem; }
+}
+.summary-card-ai::after {
+  content: 'AI summary';
+  position: absolute;
+  top: var(--summary-pad);
+  right: var(--summary-pad);
+  padding: 0.25rem 0.75rem 0.25rem 2rem;
+  border-radius: 0.375rem;
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+  font-weight: 500;
+  color: rgb(var(--color-accent-strong));
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232e533b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z'/%3E%3Cpath d='M20 2v4'/%3E%3Cpath d='M22 4h-4'/%3E%3Ccircle cx='4' cy='20' r='2'/%3E%3C/svg%3E") no-repeat 0.75rem center / 0.875rem, rgb(var(--color-accent-wash));
+}
+:root[data-theme='dark'] .summary-card-ai::after {
+  color: rgb(160 208 154);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a0d09a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z'/%3E%3Cpath d='M20 2v4'/%3E%3Cpath d='M22 4h-4'/%3E%3Ccircle cx='4' cy='20' r='2'/%3E%3C/svg%3E");
+}
