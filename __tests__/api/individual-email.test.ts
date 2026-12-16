@@ -13,7 +13,7 @@ const minutes = {
   previous_value: null, new_value: 'December minutes', detected_at: '2026-12-02T16:00:00Z',
 };
 
-function database(choice = 'Both', state = 'Active', verified = true) {
+function database(choice = 'Both', state = 'Active', verified = true, status = 'Active') {
   const getUserById = async (id: string) => {
     const email = id === 'resident' ? 'resident@example.invalid' : 'other@example.invalid';
     return { data: { user: { email, app_metadata: verified ? { verified_email: email } : {} } } };
@@ -29,6 +29,7 @@ function database(choice = 'Both', state = 'Active', verified = true) {
     rpc,
     auth: { admin: { getUserById } },
     from: (table: string) => table === 'user_alerts' ? pending : table === 'email_submissions' ? results
+      : table === 'user_accounts' ? { select: () => ({ eq: () => ({ data: [{ account_status: status }] }) }) }
       : { select: () => ({ eq: () => ({ data: [preferences] }) }) },
   } as unknown as SupabaseClient;
   return { client, results, pending, rpc };
@@ -89,6 +90,14 @@ describe('SRS-406.2 individual email submission', () => {
     expect(mail.text).toContain('https://example.invalid/meetings/12');
     expect(results.update).toHaveBeenCalledWith({ status: 'Accepted', responded_at: expect.any(String) });
     expect(pending.update).toHaveBeenCalledWith({ pending_email_type: null });
+  });
+
+  it('sends a suspended account no individual email and finishes the alert', async () => {
+    const { client, pending, rpc } = database('Both', 'Active', true, 'Suspended');
+    await processIndividualEmails(client);
+    expect(send).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalledWith('claim_email_submission', expect.anything());
+    expect(pending.eq).toHaveBeenCalledWith('alert_id', 21);
   });
 
   it.each([['Weekly digest','Active',true],['Both','Off',true],['Both','Active',false]] as const)(

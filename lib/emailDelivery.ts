@@ -13,6 +13,14 @@ export async function getPreferencesRow(supabase: SupabaseClient, userId: string
   return ((data ?? []) as PreferencesRow[])[0] ?? null;
 }
 
+// SRS-106.2: a suspended account gets no email of any kind, individual or digest.
+// Undefined when the status could not be read.
+async function isSuspendedAccount(supabase: SupabaseClient, userId: string): Promise<boolean | undefined> {
+  const { data, error } = await supabase.from('user_accounts').select('account_status').eq('user_id', userId);
+  if (error) return undefined;
+  return ((data ?? []) as { account_status?: string }[])[0]?.account_status === 'Suspended';
+}
+
 type EmailTarget = { kind: EmailTypeKey; alertId: number } | { kind: 'digest'; digestId: number };
 type ProviderResponse = 'Accepted' | 'Rejected' | { retryAfter: string } | undefined;
 type Submit = (types: EmailTypeKey[], address: string, signal: AbortSignal) => Promise<ProviderResponse>;
@@ -44,8 +52,9 @@ async function contactProvider(submit: Submit, types: EmailTypeKey[], address: s
   }
 }
 
-// Both delivery paths must re-read the resident's settings immediately before
-// handing mail to the provider. The digest receives only the permitted types.
+// Both delivery paths must re-read the resident's account status and settings
+// immediately before handing mail to the provider. The digest receives only the
+// permitted types.
 export async function submitResidentEmail(
   supabase: SupabaseClient,
   userId: string,
@@ -53,6 +62,9 @@ export async function submitResidentEmail(
   submit: Submit,
   testRecipient?: string,
 ): Promise<'rate-limited' | 'outside-test' | void> {
+  const suspended = await isSuspendedAccount(supabase, userId);
+  if (suspended === undefined) throw new Error('Could not check the account status.');
+  if (suspended) return;
   const row = await getPreferencesRow(supabase, userId);
   if (row === undefined) throw new Error('Could not check email preferences.');
   const types = allowedEmailTypes(row, target.kind, new Date());

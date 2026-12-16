@@ -6,5 +6,7 @@ export async function register() {
     startSummaryScheduler();
     const { startIndividualEmailScheduler } = await import('./lib/individualEmailJob');
     startIndividualEmailScheduler();
+    const { startWeeklyDigestScheduler } = await import('./lib/weeklyDigestJob');
+    startWeeklyDigestScheduler();
   }
 }
