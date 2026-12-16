@@ -34,7 +34,7 @@ vi.mock('next/navigation', () => ({
   },
 }));
 
-import RetrievalPage from '../../app/admin/retrieval/page';
+import RetrievalPage from '../../app/(app)/admin/retrieval/page';
 import { ALL_TOWNS, runAllTowns, townsToRun, type FetchLike } from '../../app/admin/retrieval/runAllTowns';
 import Sidebar from '../../app/components/Sidebar';
 import MeetingsPage from '../../app/(app)/meetings/page';

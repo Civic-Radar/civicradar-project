@@ -88,8 +88,8 @@ vi.mock('../../lib/supabase', () => {
 });
 
 import { GET } from '../../app/api/summaries/progress/route';
-import SummaryProgressPage from '../../app/admin/summaries/page';
-import RetrievalPage from '../../app/admin/retrieval/page';
+import SummaryProgressPage from '../../app/(app)/admin/summaries/page';
+import RetrievalPage from '../../app/(app)/admin/retrieval/page';
 
 const LOAD_ERROR = 'Summary progress could not be loaded. Please try again.';
 const dbError = { message: 'relation "documents" does not exist (42P01)' };
