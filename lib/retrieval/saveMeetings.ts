@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { SourceMeeting } from '../sources/types';
+import { offsetAt } from '../timeZone';
 
 // The towns columns saveMeetings needs. towns is read only here.
 export interface RetrievalTown {
@@ -9,24 +10,6 @@ export interface RetrievalTown {
 
 // Wall-clock date and time, with an optional trailing "Z" that does not mean UTC.
 const WALL_CLOCK_PATTERN = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3})\d*)?)?Z?$/;
-
-// Milliseconds the time zone's wall clock is ahead of UTC at the given instant.
-function zoneOffset(instant: number, timeZone: string): number {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    hourCycle: 'h23',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  }).formatToParts(new Date(instant));
-  const value = (type: string) => Number(parts.find((part) => part.type === type)?.value);
-  const wallClock = Date.UTC(value('year'), value('month') - 1, value('day'), value('hour'), value('minute'), value('second'));
-
-  return wallClock - Math.floor(instant / 1000) * 1000;
-}
 
 // The source's time is local wall-clock time in the town's meeting time zone,
 // even though it ends in "Z" (SRS-220.6). Returns null when it cannot be parsed.
@@ -55,8 +38,8 @@ export function toStartAt(sourceStartTime: string | null, timeZone: string): str
   }
 
   // Second pass picks up a daylight saving change between the guess and the answer.
-  const firstGuess = wallClock - zoneOffset(wallClock, timeZone);
-  return new Date(wallClock - zoneOffset(firstGuess, timeZone)).toISOString();
+  const firstGuess = wallClock - offsetAt(timeZone, wallClock);
+  return new Date(wallClock - offsetAt(timeZone, firstGuess)).toISOString();
 }
 
 function normalizeName(name: string): string {
