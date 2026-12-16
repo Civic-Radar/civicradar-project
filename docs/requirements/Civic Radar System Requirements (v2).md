@@ -442,9 +442,9 @@ Traces to: UR-204
 
 Traces to: UR-204
 
-**SRS-204.6, MS, Large document summary.** The system shall generate a summary of a document whose stored PDF is larger than the summary file size limit (20 MB) by splitting the PDF into parts within that limit, summarizing each part, and combining the part summaries into one summary of at most 150 words.
+**SRS-204.6, MS, Large document summary.** The system shall generate a summary of a document whose stored PDF is larger than 20 MB by giving the AI service a link to the stored PDF that expires within 15 minutes, instead of sending the file itself.
 
-**Acceptance Criteria:** Given document X's stored PDF is 45 MB, When summary generation for document X runs, Then document X's summary status becomes Complete and its summary has at most 150 words.
+**Acceptance Criteria:** Given document X's stored PDF is 45 MB and has 200 pages, When summary generation for document X runs, Then document X's summary status becomes Complete and its summary has at most 150 words.
 
 Traces to: UR-204
 
