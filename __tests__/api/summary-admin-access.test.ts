@@ -76,7 +76,7 @@ vi.mock('../../lib/supabase', () => {
 });
 
 import { GET } from '../../app/api/summaries/progress/route';
-import SummaryProgressPage from '../../app/admin/summaries/page';
+import SummaryProgressPage from '../../app/(app)/admin/summaries/page';
 import { ACCESS_DENIED_MESSAGE } from '../../app/admin/summaries/accessMessages';
 
 const DENIED = 'Only a system administrator can view summary progress.';

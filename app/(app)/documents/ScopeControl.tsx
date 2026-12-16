@@ -20,7 +20,7 @@ export default function ScopeControl({
   return (
     <fieldset className="min-w-0">
       <legend className="sr-only">{SCOPE_CONTROL_LABEL}</legend>
-      <div className="inline-flex rounded-lg border border-line bg-card p-1">
+      <div className="inline-flex rounded-xl bg-raised p-1">
         {SCOPE_OPTIONS.map((option) => (
           <label key={option.value} className="relative">
             <input
@@ -31,7 +31,7 @@ export default function ScopeControl({
               onChange={() => onScopeChange(option.value)}
               className="peer sr-only"
             />
-            <span className="inline-flex min-h-11 cursor-pointer items-center rounded-md px-4 text-sm font-semibold text-fg-muted transition-colors hover:text-fg peer-checked:bg-accent-strong peer-checked:text-on-dark peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent">
+            <span className="inline-flex min-h-11 cursor-pointer items-center rounded-lg px-6 text-base font-medium text-fg transition-colors hover:bg-card/60 peer-checked:bg-card peer-checked:shadow-sm peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent">
               {option.label}
             </span>
           </label>

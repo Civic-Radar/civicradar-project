@@ -19,7 +19,7 @@ const hooks = vi.hoisted(() => ({
 vi.mock('../../app/admin/retrieval/useIsAdministrator', () => ({ useIsAdministrator: () => hooks.isAdministrator }));
 vi.mock('../../app/admin/summaries/useSummaryProgress', () => ({ useSummaryProgress: () => hooks.progress }));
 
-import SummaryProgressPage from '../../app/admin/summaries/page';
+import SummaryProgressPage from '../../app/(app)/admin/summaries/page';
 
 // Vitest compiles this project's JSX to React.createElement, and the page does
 // not import React, so React is stubbed as a global for the render.
