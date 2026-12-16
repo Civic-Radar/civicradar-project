@@ -1,4 +1,5 @@
 import { newestMeetingFirst } from '../../../lib/documentOrder';
+import { readAllByIds, readAllRows } from '../../../lib/pagedRead';
 import { getAuthenticatedUser, getToken } from '../../../lib/residentAuth';
 
 // Always read the current rows; never serve a build-time snapshot.
@@ -61,12 +62,17 @@ export async function GET(request: Request) {
     if (townIds.length === 0) return Response.json({ documents: [], follows_towns: followsTowns }, { status: 200 });
   }
 
-  const { data: documents, error } = await supabase!
-    .from('documents')
-    .select('document_id, title, town_id, meeting_id, retrieved_at, summary_status, document_type')
-    .in('town_id', townIds)
-    .order('retrieved_at', { ascending: false })
-    .order('document_id', { ascending: false });
+  // Bug 1109: read in blocks, so a list of more than 1,000 documents is returned whole. document_id
+  // last makes the order total, so no document falls between two blocks.
+  const { data: documents, error } = await readAllRows((from, to) =>
+    supabase!
+      .from('documents')
+      .select('document_id, title, town_id, meeting_id, retrieved_at, summary_status, document_type')
+      .in('town_id', townIds)
+      .order('retrieved_at', { ascending: false })
+      .order('document_id', { ascending: false })
+      .range(from, to),
+  );
 
   if (error) return Response.json({ error: LOAD_ERROR }, { status: 500 });
 
@@ -93,10 +99,15 @@ export async function GET(request: Request) {
   const meetingStarts = new Map<number, string | null>();
   const meetingBodies = new Map<number, { body_id: number | null; source_body_name: string | null }>();
   if (meetingIds.length > 0) {
-    const { data: meetings, error: meetingsError } = await supabase!
-      .from('meetings')
-      .select('meeting_id, start_at, body_id, source_body_name')
-      .in('meeting_id', meetingIds);
+    // In groups of ids, so the filter never outgrows the request address (bug 1109).
+    const { data: meetings, error: meetingsError } = await readAllByIds(meetingIds, (group, from, to) =>
+      supabase!
+        .from('meetings')
+        .select('meeting_id, start_at, body_id, source_body_name')
+        .in('meeting_id', group)
+        .order('meeting_id', { ascending: true })
+        .range(from, to),
+    );
 
     if (meetingsError) return Response.json({ error: LOAD_ERROR }, { status: 500 });
 
@@ -113,10 +124,14 @@ export async function GET(request: Request) {
   );
   const bodyNames = new Map<number, string | null>();
   if (bodyIds.length > 0) {
-    const { data: bodies, error: bodiesError } = await supabase!
-      .from('governing_bodies')
-      .select('body_id, name')
-      .in('body_id', bodyIds);
+    const { data: bodies, error: bodiesError } = await readAllByIds(bodyIds, (group, from, to) =>
+      supabase!
+        .from('governing_bodies')
+        .select('body_id, name')
+        .in('body_id', group)
+        .order('body_id', { ascending: true })
+        .range(from, to),
+    );
 
     if (bodiesError) return Response.json({ error: LOAD_ERROR }, { status: 500 });
 

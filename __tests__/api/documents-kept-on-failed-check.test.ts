@@ -27,6 +27,8 @@ function query(table: string) {
   const filters: ((row: Row) => boolean)[] = [];
   const sorts: { column: string; ascending: boolean }[] = [];
   let max = Infinity;
+  let rangeFrom = 0;
+  let rangeTo = Infinity;
   let columns: string[] | null = null;
   let operation: 'select' | 'insert' | 'upsert' | 'update' | 'delete' = 'select';
   let payload: Row | Row[] = [];
@@ -78,7 +80,7 @@ function query(table: string) {
       }
       return 0;
     });
-    return { data: sorted.slice(0, max).map(project), error: null };
+    return { data: sorted.slice(rangeFrom, rangeTo + 1).slice(0, max).map(project), error: null };
   }
 
   const builder: Record<string, unknown> = {
@@ -99,6 +101,7 @@ function query(table: string) {
     lte: (column: string, value: string) => (filters.push((row) => String(row[column]) <= value), builder),
     order: (column: string, options?: { ascending?: boolean }) => (sorts.push({ column, ascending: options?.ascending ?? true }), builder),
     limit: (count: number) => ((max = count), builder),
+    range: (from: number, to: number) => ((rangeFrom = from), (rangeTo = to), builder),
     maybeSingle: async () => ({ data: run().data[0] ?? null, error: null }),
     single: async () => ({ data: run().data[0] ?? null, error: null }),
     then: (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) => Promise.resolve(run()).then(resolve, reject),

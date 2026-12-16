@@ -25,15 +25,18 @@ vi.mock('../../lib/supabase', () => {
     if (!source) throw new Error(`No table ${table}`);
     let columns: string[] = [];
     const filters: ((row: Row) => boolean)[] = [];
+    let rangeFrom = 0;
+    let rangeTo = Infinity;
     const builder = {
       select(list: string) { columns = list.split(',').map((name) => name.trim()); return builder; },
       eq(column: string, value: unknown) { filters.push((row) => row[column] === value); return builder; },
       in(column: string, values: unknown[]) { filters.push((row) => values.includes(row[column])); return builder; },
       order() { return builder; },
+      range(from: number, to: number) { rangeFrom = from; rangeTo = to; return builder; },
       then(resolve: (value: { data: Row[]; error: null }) => unknown) {
         const rows = source.filter((row) => filters.every((keep) => keep(row)));
         return Promise.resolve({
-          data: rows.map((row) => Object.fromEntries(columns.map((column) => [column, row[column] ?? null]))),
+          data: rows.slice(rangeFrom, rangeTo + 1).map((row) => Object.fromEntries(columns.map((column) => [column, row[column] ?? null]))),
           error: null,
         }).then(resolve);
       },

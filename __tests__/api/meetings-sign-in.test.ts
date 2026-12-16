@@ -21,7 +21,7 @@ vi.mock('../../lib/supabase', () => {
           ? { town_id: 1, name: 'Salem', meeting_time_zone: 'America/New_York', provides_agenda_items: false }
           : { meeting_id: 42 };
     const builder: Record<string, unknown> = {};
-    for (const op of ['select', 'eq', 'is', 'in', 'order']) builder[op] = () => builder;
+    for (const op of ['select', 'eq', 'is', 'in', 'order', 'range']) builder[op] = () => builder;
     builder.maybeSingle = async () => ({ data: row, error: null });
     builder.then = (resolve: (value: unknown) => unknown) => Promise.resolve({ data: [row], error: null }).then(resolve);
     return builder;

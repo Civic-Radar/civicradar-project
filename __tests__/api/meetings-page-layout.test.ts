@@ -46,14 +46,22 @@ vi.mock('../../lib/supabase', () => ({
         };
       }
       if (table === 'meetings') {
-        return { select: () => ({ order: async () => ({ data: db.meetings, error: null }) }) };
+        // Read in blocks (bug 1109): .order().order().range() answers the rows of the block.
+        return {
+          select: () => {
+            const block: Record<string, unknown> = { order: () => block, range: async (from: number, to: number) => ({ data: db.meetings.slice(from, to + 1), error: null }) };
+            return block;
+          },
+        };
       }
       if (table === 'documents') {
         return {
           select: (select: string) => ({
-            in: async (column: string, ids: unknown[]) => {
+            in: (column: string, ids: unknown[]) => {
               db.documentReads.push({ select, column, ids });
-              return { data: db.documents.filter((row) => ids.includes(row.meeting_id)), error: null };
+              const rows = db.documents.filter((row) => ids.includes(row.meeting_id));
+              const block: Record<string, unknown> = { order: () => block, range: async (from: number, to: number) => ({ data: rows.slice(from, to + 1), error: null }) };
+              return block;
             },
           }),
         };
