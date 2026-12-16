@@ -1847,6 +1847,10 @@ on conflict (source_account_id) do nothing;
 --     FOR ALL TO authenticated
 --     USING (user_id = auth.uid()) WITH CHECK (user_id = auth.uid());
 -- =============================================================================
+-- myapp_profile (MS): no policies. app/api/profile reads and writes it with the
+-- service role key; anon and authenticated get nothing.
+alter table myapp_profile ENABLE row LEVEL SECURITY;
+
 alter table user_accounts ENABLE row LEVEL SECURITY;
 
 alter table account_activity ENABLE row LEVEL SECURITY;
