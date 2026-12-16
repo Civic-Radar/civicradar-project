@@ -1,6 +1,7 @@
 import { recordActivity } from '../../../lib/activity';
 import {
   choicesFromRow,
+  deliveryStateFromRow,
   invalidTimeZoneMessage,
   nextDigestAt,
   parseDeliveryChoices,
@@ -15,20 +16,26 @@ import { ensureUserAccount, getAuthenticatedUser, getToken, type SupabaseClient 
 // SRS-408.7: load and save the resident's digest time zone.
 // SRS-408.8: a resident starts in America/New_York, and every answer says when
 // the next digest goes out (Sunday 6:00 PM in the digest time zone).
+// SRS-408.9: every answer also says whether email is Active, Paused, or Off.
 // lib/emailPreferences.ts decides what a valid choice is and what a resident
 // with no saved preferences sees; this route only reads and writes the row.
 export const dynamic = 'force-dynamic';
 
 const LOAD_ERROR = 'Your email preferences could not be loaded. Please try again.';
 const SAVE_ERROR = 'Your email preferences could not be saved. Please try again.';
-const COLUMNS = 'upcoming_delivery, materials_delivery, records_delivery, digest_time_zone';
+const COLUMNS = 'upcoming_delivery, materials_delivery, records_delivery, digest_time_zone, delivery_state';
 
-type PreferencesRow = DeliveryRow & { digest_time_zone: string };
+type PreferencesRow = DeliveryRow & { digest_time_zone: string; delivery_state: string };
 
 // What the Preferences page gets back from both GET and PUT.
 function view(row: PreferencesRow | null) {
   const timeZone = timeZoneFromRow(row);
-  return { choices: choicesFromRow(row), timeZone, nextDigestAt: nextDigestAt(timeZone, new Date()).toISOString() };
+  return {
+    choices: choicesFromRow(row),
+    timeZone,
+    nextDigestAt: nextDigestAt(timeZone, new Date()).toISOString(),
+    deliveryState: deliveryStateFromRow(row),
+  };
 }
 
 // The resident's saved row, null when they have none yet, or undefined on a database error.

@@ -185,3 +185,44 @@ export function nextDigestAt(timeZone: string, now: Date): Date {
   const wall = Date.UTC(local.year, local.month - 1, local.day + days, DIGEST_HOUR);
   return new Date(wall - offsetAt(timeZone, wall));
 }
+
+// ---------------------------------------------------------------------------
+// SRS-408.9, EG, Digest schedule display
+// The Email card shows the saved digest time zone, when the next digest goes
+// out with that date's UTC offset, and whether email is Active, Paused, or Off.
+// ---------------------------------------------------------------------------
+
+export const DELIVERY_STATES = ['Active', 'Paused', 'Off'] as const;
+export type DeliveryState = (typeof DELIVERY_STATES)[number];
+
+/** The saved delivery state; Active (the table default) when there is no row. */
+export function deliveryStateFromRow(row: { delivery_state?: string | null } | null): DeliveryState {
+  const stored = row?.delivery_state;
+  return (DELIVERY_STATES as readonly string[]).includes(stored ?? '') ? (stored as DeliveryState) : 'Active';
+}
+
+export type DigestSchedule = { timeZone: string; nextDigestAt: string; deliveryState: DeliveryState };
+
+/**
+ * The next digest as the resident reads it, in their digest time zone:
+ * "Sunday, December 20, 2026, 6:00 PM" and "UTC-05:00". The offset is the one
+ * on that date, so a digest after the clocks change shows the new offset.
+ */
+export function describeNextDigest(timeZone: string, nextDigestAt: string): { when: string; offset: string } {
+  const instant = new Date(nextDigestAt);
+  const date = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  }).format(instant);
+  const time = new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', minute: '2-digit' }).format(instant);
+  const zoneName =
+    new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'longOffset' })
+      .formatToParts(instant)
+      .find((part) => part.type === 'timeZoneName')?.value ?? 'GMT';
+  // "GMT-05:00" -> "UTC-05:00"; UTC itself comes back as plain "GMT".
+  const offset = zoneName === 'GMT' ? 'UTC+00:00' : zoneName.replace('GMT', 'UTC').replace('−', '-');
+  return { when: `${date}, ${time}`, offset };
+}

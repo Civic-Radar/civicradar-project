@@ -2,6 +2,7 @@
 
 // SRS-406.1, EG, Email choice per type
 // SRS-408.7, EG, Save digest time zone
+// SRS-408.9, EG, Digest schedule display
 // The resident picks Individual, Weekly digest, or Both for each of the three
 // email types and saves them. lib/emailPreferences.ts holds the types, the
 // choices, and the defaults; this component only loads, draws, and saves.
@@ -14,6 +15,9 @@ import { inputClasses } from '../../components/ui/TextField';
 import {
   DEFAULT_TIME_ZONE,
   DELIVERY_CHOICES,
+  DELIVERY_STATES,
+  describeNextDigest,
+  type DigestSchedule as Schedule,
   EMAIL_TYPES,
   TIME_ZONES,
   type DeliveryChoice,
@@ -33,8 +37,40 @@ const CHOICE_HINTS: Record<DeliveryChoice, string> = {
   Both: 'Each update and the Sunday summary',
 };
 
-// What the card edits and saves.
-type EmailForm = { choices: DeliveryChoices; timeZone: string };
+// What the card edits and saves, plus the saved schedule (SRS-408.9), which
+// changes only when a save comes back, not while the resident types.
+type EmailForm = { choices: DeliveryChoices; timeZone: string; schedule: Schedule };
+
+// What each delivery state means, next to its name.
+const STATE_HINTS: Record<Schedule['deliveryState'], string> = {
+  Active: 'Emails go out as chosen above',
+  Paused: 'No emails until you resume',
+  Off: 'No emails are sent',
+};
+
+/** SRS-408.9: the saved digest schedule. Kept free of hooks so tests can draw it. */
+export function DigestScheduleSummary({ schedule }: { schedule: Schedule }) {
+  const next = describeNextDigest(schedule.timeZone, schedule.nextDigestAt);
+  return (
+    <section aria-labelledby="digest-schedule-heading" className="mb-7 rounded-md border border-line bg-accent-wash/30 p-4">
+      <h3 id="digest-schedule-heading" className="mb-3 text-sm font-semibold text-fg">
+        Digest schedule
+      </h3>
+      <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
+        <dt className="text-fg-muted">Time zone</dt>
+        <dd className="font-medium text-fg">{schedule.timeZone}</dd>
+        <dt className="text-fg-muted">Next digest</dt>
+        <dd className="font-medium text-fg">
+          {next.when} <span className="font-normal text-fg-muted">({next.offset})</span>
+        </dd>
+        <dt className="text-fg-muted">Delivery</dt>
+        <dd className="font-medium text-fg">
+          {schedule.deliveryState} <span className="font-normal text-fg-muted">· {STATE_HINTS[schedule.deliveryState]}</span>
+        </dd>
+      </dl>
+    </section>
+  );
+}
 
 /**
  * SRS-408.7: the digest time zone. A text box that suggests every named zone
@@ -109,10 +145,16 @@ export function EmailChoiceFields({
 export default function EmailPreferences() {
   const form = usePreferenceForm<EmailForm>({
     url: '/api/email-preferences',
-    read: (data) =>
-      data.choices
-        ? { choices: data.choices as DeliveryChoices, timeZone: typeof data.timeZone === 'string' ? data.timeZone : DEFAULT_TIME_ZONE }
-        : null,
+    read: (data) => {
+      if (!data.choices) return null;
+      const timeZone = typeof data.timeZone === 'string' ? data.timeZone : DEFAULT_TIME_ZONE;
+      const deliveryState = (DELIVERY_STATES as readonly unknown[]).includes(data.deliveryState)
+        ? (data.deliveryState as Schedule['deliveryState'])
+        : 'Active';
+      const schedule =
+        typeof data.nextDigestAt === 'string' ? { timeZone, nextDigestAt: data.nextDigestAt, deliveryState } : null;
+      return schedule ? { choices: data.choices as DeliveryChoices, timeZone, schedule } : null;
+    },
     loadError: LOAD_ERROR,
     saveError: SAVE_ERROR,
   });
@@ -159,6 +201,7 @@ export default function EmailPreferences() {
 
         <EmailChoiceFields choices={values.choices} onChange={choose} />
         <TimeZoneField value={values.timeZone} onChange={setTimeZone} />
+        <DigestScheduleSummary schedule={values.schedule} />
 
         <button type="submit" className={buttonClasses()}>
           {saving ? 'Saving…' : 'Save'}
