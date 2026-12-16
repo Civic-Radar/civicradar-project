@@ -11,6 +11,8 @@ import {
 import { DOCUMENTS_BUCKET, standardStoragePath } from '../retrieval/storeDocumentFile';
 import { MAX_PDF_BYTES, readStoredPdf, type StoredPdfResult } from './readStoredPdf';
 import { summarizeDocument, type SummaryResult } from './summarize';
+import { summaryErrorReason } from './summaryErrorReason';
+import { answerFailureReason, readFailureReason, type FailureReason } from './failureReasons';
 
 // Cost caps: the most summary jobs one retrieval run or one process call starts.
 export const MAX_SUMMARY_STARTS_PER_RUN = 5;
@@ -41,6 +43,8 @@ type ProducedSummary =
       documentId: number;
       stage: 'read' | 'summarize' | 'timeout';
       reason: string;
+      // Stored on the attempt (SRS-210.4).
+      failureReason: FailureReason;
       message?: string;
     };
 
@@ -102,12 +106,18 @@ async function produceSummary(
   document: SummaryDocumentRow,
   townName: string,
 ): Promise<ProducedSummary> {
-  const failed = (stage: 'read' | 'summarize', reason: string, message?: string): ProducedSummary => ({
+  const failed = (
+    stage: 'read' | 'summarize',
+    reason: string,
+    failureReason: FailureReason,
+    message?: string,
+  ): ProducedSummary => ({
     kind: 'failed',
     attemptId,
     documentId: document.document_id,
     stage,
     reason,
+    failureReason,
     message,
   });
 
@@ -121,10 +131,10 @@ async function produceSummary(
         : undefined,
     });
   } catch (error: unknown) {
-    return failed('read', 'error', errorMessage(error));
+    return failed('read', 'error', readFailureReason('error'), errorMessage(error));
   }
   if (!stored.ok) {
-    return failed('read', stored.reason);
+    return failed('read', stored.reason, readFailureReason(stored.reason));
   }
 
   // A PDF over MAX_PDF_BYTES is sent as a time-limited link the AI service
@@ -133,7 +143,12 @@ async function produceSummary(
   if (stored.sizeBytes > MAX_PDF_BYTES) {
     const { data, error } = await supabase.storage.from(DOCUMENTS_BUCKET).createSignedUrl(stored.path, PDF_LINK_SECONDS);
     if (error || !data?.signedUrl) {
-      return failed('read', 'error', `Could not create a link to the stored PDF: ${error?.message ?? 'no link returned'}`);
+      return failed(
+        'read',
+        'error',
+        readFailureReason('error'),
+        `Could not create a link to the stored PDF: ${error?.message ?? 'no link returned'}`,
+      );
     }
     pdfUrl = data.signedUrl;
   }
@@ -148,10 +163,10 @@ async function produceSummary(
       townName,
     });
   } catch (error: unknown) {
-    return failed('summarize', 'error', errorMessage(error));
+    return failed('summarize', 'error', summaryErrorReason(error), errorMessage(error));
   }
   if (!summary.ok) {
-    return failed('summarize', summary.reason);
+    return failed('summarize', summary.reason, answerFailureReason(summary.reason));
   }
 
   return {
@@ -215,13 +230,14 @@ async function runAttempt(supabase: SupabaseClient, attempt: InProgressAttempt):
   }
 
   if (abandoned) {
-    const finish = await finishAttempt(supabase, attempt, { outcome: 'Failed' });
+    const finish = await finishAttempt(supabase, attempt, { outcome: 'Failed', failureReason: 'Timed out' });
     const outcome: SummaryJobOutcome = {
       kind: 'failed',
       attemptId: attempt.attemptId,
       documentId: attempt.documentId,
       stage: 'timeout',
       reason: 'not_finished',
+      failureReason: 'Timed out',
       finish,
     };
     logOutcome(outcome);
@@ -238,7 +254,9 @@ async function runAttempt(supabase: SupabaseClient, attempt: InProgressAttempt):
   const finish = await finishAttempt(
     supabase,
     attempt,
-    produced.kind === 'succeeded' ? { outcome: 'Succeeded', summaryText: produced.text } : { outcome: 'Failed' },
+    produced.kind === 'succeeded'
+      ? { outcome: 'Succeeded', summaryText: produced.text }
+      : { outcome: 'Failed', failureReason: produced.failureReason },
   );
 
   const outcome: SummaryJobOutcome = { ...produced, finish };
