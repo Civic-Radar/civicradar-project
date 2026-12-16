@@ -35,6 +35,26 @@ describe('Email submissions (SRS-405.2, 405.4, 405.5, 407.5)', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it.each([alert, digest])('sends no $kind email to a suspended account (SRS-106.2)', async target => {
+    const { client, claim, query } = database();
+    query.data = [{ upcoming_delivery: 'Both', delivery_state: 'Active', account_status: 'Suspended' } as (typeof query.data)[number]];
+    const send = vi.fn();
+    await submitResidentEmail(client, 'resident', target, send);
+    expect(claim).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('sends nothing when the account status cannot be read', async () => {
+    const { client, claim } = database();
+    vi.mocked(client.from).mockImplementationOnce(() => ({
+      select: () => ({ eq: async () => ({ data: null, error: { message: 'offline' } }) }),
+    }) as never);
+    const send = vi.fn();
+    await expect(submitResidentEmail(client, 'resident', digest, send)).rejects.toThrow('account status');
+    expect(claim).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it.each(['Accepted', 'Rejected'] as const)('records an explicit %s response with its time', async status => {
     const { client, query } = database();
     await submitResidentEmail(client, 'resident', alert, async () => status);
