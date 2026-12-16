@@ -13,20 +13,63 @@ export async function getPreferencesRow(supabase: SupabaseClient, userId: string
   return ((data ?? []) as PreferencesRow[])[0] ?? null;
 }
 
+type EmailTarget = { kind: EmailTypeKey; alertId: number } | { kind: 'digest'; digestId: number };
+type ProviderResponse = 'Accepted' | 'Rejected' | undefined;
+type Submit = (types: EmailTypeKey[], address: string, signal: AbortSignal) => Promise<ProviderResponse>;
+
+// Only an explicit response counts. A timeout cannot tell us whether the
+// provider received the request, so it must never open up an automatic retry.
+function submissionResult(response: ProviderResponse, now: Date) {
+  if (response === 'Accepted' || response === 'Rejected') {
+    return { status: response, responded_at: now.toISOString() };
+  }
+  return { status: 'Unresolved', responded_at: null };
+}
+
+async function contactProvider(submit: Submit, types: EmailTypeKey[], address: string) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10_000);
+  try {
+    const expired = new Promise<undefined>(resolve => {
+      controller.signal.addEventListener('abort', () => resolve(undefined), { once: true });
+    });
+    return await Promise.race([submit(types, address, controller.signal), expired]);
+  } catch {
+    return undefined;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 // Both delivery paths must re-read the resident's settings immediately before
 // handing mail to the provider. The digest receives only the permitted types.
 export async function submitResidentEmail(
   supabase: SupabaseClient,
   userId: string,
-  kind: EmailTypeKey | 'digest',
-  submit: (types: EmailTypeKey[], address: string) => Promise<void>,
+  target: EmailTarget,
+  submit: Submit,
 ): Promise<void> {
   const row = await getPreferencesRow(supabase, userId);
   if (row === undefined) throw new Error('Could not check email preferences.');
-  const types = allowedEmailTypes(row, kind, new Date());
+  const types = allowedEmailTypes(row, target.kind, new Date());
   if (!types.length) return;
   const { data, error } = await supabase.auth.admin.getUserById(userId);
   if (error || !data.user) throw new Error('Could not check the email address.');
   const address = verifiedAddress(data.user);
-  if (address) await submit(types, address);
+  if (!address) return;
+
+  const claim = await supabase.rpc('claim_email_submission', {
+    p_user_id: userId,
+    p_alert_id: target.kind === 'digest' ? null : target.alertId,
+    p_digest_id: target.kind === 'digest' ? target.digestId : null,
+  });
+  if (claim.error) throw new Error('Could not reserve email submission.');
+  if (claim.data == null) return;
+
+  const response = await contactProvider(submit, types, address);
+  const saved = await supabase.from('email_submissions')
+    .update(submissionResult(response, new Date()))
+    .eq('submission_id', claim.data).eq('status', 'Submitted')
+    .select('submission_id').single();
+  if (saved.error) throw new Error('Could not record email submission result.');
 }

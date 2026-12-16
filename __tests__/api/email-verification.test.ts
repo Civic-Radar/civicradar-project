@@ -45,7 +45,8 @@ describe('SRS-407.6', () => {
     const submit = vi.fn();
     for (const verified_email of [undefined, 'old@example.com']) {
       client.auth.admin.getUserById.mockResolvedValue({ data: { user: { ...user, app_metadata: { verified_email } } } });
-      await submitResidentEmail(getSupabaseClient()!, user.id, kind, submit);
+      const target = kind === 'digest' ? { kind, digestId: 1 } : { kind, alertId: 1 };
+      await submitResidentEmail(getSupabaseClient()!, user.id, target, submit);
     }
     expect(submit).not.toHaveBeenCalled();
   });
