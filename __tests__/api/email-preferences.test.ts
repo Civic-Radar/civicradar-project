@@ -28,7 +28,7 @@ vi.mock('../../lib/supabase', () => {
     let payload: Record<string, string> | null = null;
     const filters: Record<string, unknown> = {};
     const builder: Record<string, unknown> = {};
-    for (const method of ['select', 'upsert', 'insert', 'eq']) {
+    for (const method of ['select', 'upsert', 'insert', 'eq', 'update', 'single']) {
       builder[method] = (...args: unknown[]) => {
         if (!operation) operation = method;
         if (method === 'upsert') payload = args[0] as Record<string, string>;
@@ -67,6 +67,7 @@ vi.mock('../../lib/supabase', () => {
           return { data: { user: null }, error: { message: 'Invalid token' } };
         }),
       },
+      rpc: vi.fn(async () => ({ data: 1, error: null })),
       from: vi.fn((table: string) => chain(table)),
     })),
   };
@@ -524,8 +525,10 @@ describe('Email submission (SRS-407.1–3)', () => {
 
   it.each(['Off', 'Paused'] as const)('blocks both kinds while %s and uses the saved choices on resume', async (state) => {
     const client = getSupabaseClient()!;
-    const submit = vi.fn(async () => {});
-    const send = (kind: EmailTypeKey | 'digest') => submitResidentEmail(client, 'user-123', kind, submit);
+    const submit = vi.fn(async () => 'Accepted' as const);
+    const send = (kind: EmailTypeKey | 'digest') => submitResidentEmail(
+      client, 'user-123', kind === 'digest' ? { kind, digestId: 1 } : { kind, alertId: 1 }, submit,
+    );
     await PUT(req('PUT', { ...choices, deliveryState: state, ...(state === 'Paused' ? { pausedUntil: friday } : {}) }));
     vi.setSystemTime(new Date('2026-12-17T23:00:00Z'));
     await send('upcoming');
@@ -537,15 +540,15 @@ describe('Email submission (SRS-407.1–3)', () => {
     await send('materials');
     expect(submit).not.toHaveBeenCalled();
     await send('digest');
-    expect(submit).toHaveBeenCalledWith(['upcoming', 'materials'], 'resident@example.com');
+    expect(submit).toHaveBeenCalledWith(['upcoming', 'materials'], 'resident@example.com', expect.any(AbortSignal));
     await send('records');
-    expect(submit).toHaveBeenLastCalledWith(['records'], 'resident@example.com');
+    expect(submit).toHaveBeenLastCalledWith(['records'], 'resident@example.com', expect.any(AbortSignal));
   });
 
   it('does not send when the preference lookup fails', async () => {
     db.results['email_preferences.select'] = { error: dbError };
     const submit = vi.fn();
-    await expect(submitResidentEmail(getSupabaseClient()!, 'user-123', 'digest', submit)).rejects.toThrow();
+    await expect(submitResidentEmail(getSupabaseClient()!, 'user-123', { kind: 'digest', digestId: 1 }, submit)).rejects.toThrow();
     expect(submit).not.toHaveBeenCalled();
   });
 });
