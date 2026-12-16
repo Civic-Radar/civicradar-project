@@ -40,6 +40,8 @@ vi.mock('../../lib/supabase', () => {
     const filters: ((row: Row) => boolean)[] = [];
     const sorts: { column: string; ascending: boolean }[] = [];
     let max = Infinity;
+    // The first row returned, set by range() (lib/pagedRead.ts reads lists in blocks).
+    let offset = 0;
 
     function run() {
       const source = table === 'effective_followed_towns' ? effectiveFollowedTowns() : db.tables[table] ?? [];
@@ -51,7 +53,7 @@ vi.mock('../../lib/supabase', () => {
         }
         return 0;
       });
-      return { data: rows.slice(0, max), error: null };
+      return { data: rows.slice(offset, offset + max), error: null };
     }
 
     const builder = {
@@ -78,6 +80,11 @@ vi.mock('../../lib/supabase', () => {
       },
       limit: (count: number) => {
         max = count;
+        return builder;
+      },
+      range: (start: number, end: number) => {
+        offset = start;
+        max = end - start + 1;
         return builder;
       },
       then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
