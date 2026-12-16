@@ -70,13 +70,16 @@ export async function processWeeklyDigests(db: SupabaseClient, now: Date = new D
       const digestId = digest.digestId ?? (await createDigest(db, digest));
       if (digestId === null) continue;
       const nextDigest = nextDigestAt(digest.timeZone, digest.scheduledFor);
-      const [updates, meetings] = await Promise.all([
-        readOrThrow<DigestUpdateSqlRow>('digest updates', (from, to) => db.rpc('digest_updates', {
-          p_user_id: digest.userId, p_from: digest.periodStart.toISOString(), p_to: digest.scheduledFor.toISOString(),
-        }).range(from, to)),
+      const period = { p_user_id: digest.userId, p_from: digest.periodStart.toISOString(), p_to: digest.scheduledFor.toISOString() };
+      const [updates, meetings, unchecked] = await Promise.all([
+        readOrThrow<DigestUpdateSqlRow>('digest updates', (from, to) => db.rpc('digest_updates', period).range(from, to)),
         readOrThrow<DigestMeetingRow>('digest meetings', (from, to) => db.rpc('digest_meetings', {
           p_user_id: digest.userId, p_from: digest.scheduledFor.toISOString(), p_to: nextDigest.toISOString(),
         }).range(from, to)),
+        // SRS-408.6: when this can't be read the digest waits, so it is never
+        // sent without the label it may need.
+        readOrThrow<{ town: string }>('digest check status', (from, to) =>
+          db.rpc('digest_unsuccessful_check_towns', period).range(from, to)),
       ]);
 
       // Space provider calls out, as the individual email job does.
@@ -91,6 +94,7 @@ export async function processWeeklyDigests(db: SupabaseClient, now: Date = new D
           scheduledFor: digest.scheduledFor,
           updates: updates.map((row) => digestUpdateFromRow(row, config.origin)),
           meetings,
+          uncheckedTowns: unchecked.map((row) => row.town),
           origin: config.origin,
         });
         const message = digestEmail(contents, { scheduledFor: digest.scheduledFor, timeZone: digest.timeZone, origin: config.origin });

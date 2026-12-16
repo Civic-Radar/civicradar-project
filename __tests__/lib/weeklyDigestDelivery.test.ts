@@ -1,5 +1,5 @@
-import { digestEmail, EMPTY_DIGEST } from '../../lib/digestEmail';
-import { buildDigest } from '../../lib/weeklyDigest';
+import { digestEmail } from '../../lib/digestEmail';
+import { buildDigest, EMPTY_WEEK } from '../../lib/weeklyDigest';
 import {
   DIGEST_GRACE_MS,
   digestChoices,
@@ -122,7 +122,7 @@ describe('the combined digest email (SRS-408.1)', () => {
     ].map((row) => digestUpdateFromRow(row, ORIGIN));
     const digest = buildDigest({
       choices: digestChoices(['upcoming', 'materials', 'records']), timeZone: NEW_YORK,
-      periodStart: new Date(NY_PREVIOUS), scheduledFor: new Date(NY_SIX), updates, meetings: [], origin: ORIGIN,
+      periodStart: new Date(NY_PREVIOUS), scheduledFor: new Date(NY_SIX), updates, meetings: [], uncheckedTowns: [], origin: ORIGIN,
     });
     return digestEmail(digest, { scheduledFor: new Date(NY_SIX), timeZone: NEW_YORK, origin: ORIGIN });
   }
@@ -156,8 +156,12 @@ describe('the combined digest email (SRS-408.1)', () => {
   });
 
   it('says so when there is nothing this week', () => {
-    const email = digestEmail({ upcoming: [], groups: [] }, { scheduledFor: new Date(NY_SIX), timeZone: NEW_YORK, origin: ORIGIN });
-    expect(email.html).toContain(EMPTY_DIGEST);
-    expect(email.text).toContain(EMPTY_DIGEST);
+    const digest = buildDigest({
+      choices: digestChoices(['materials']), timeZone: NEW_YORK, periodStart: new Date(NY_PREVIOUS),
+      scheduledFor: new Date(NY_SIX), updates: [], meetings: [], uncheckedTowns: [], origin: ORIGIN,
+    });
+    const email = digestEmail(digest, { scheduledFor: new Date(NY_SIX), timeZone: NEW_YORK, origin: ORIGIN });
+    expect(email.html).toContain(`${EMPTY_WEEK}.`);
+    expect(email.text).toContain(`${EMPTY_WEEK}.`);
   });
 });

@@ -1,4 +1,6 @@
 // SRS-408.1, EG, Weekly digest delivery
+// SRS-408.5, SRS-408.6 and SRS-408.12 decide what it says about the week's
+// checks (buildDigest); this file only shows it.
 // The one combined digest email for a resident's week, from buildDigest's
 // result. Pure: it only turns the digest into a subject, HTML and plain text.
 // The card matches lib/emailTemplate.ts, so the digest looks like the other
@@ -13,9 +15,9 @@ export type DigestEmailContext = { scheduledFor: Date; timeZone: string; origin:
 // footer names it, so residents can tell which choice sends this email.
 export const DIGEST_TITLE = 'Your weekly roundup';
 
-// Until SRS-408.5 adds its message (which depends on the week's checks), an
-// empty digest says plainly that there was nothing.
-export const EMPTY_DIGEST = 'No meeting updates or upcoming meetings for you this week.';
+// SRS-408.12: introduces the towns whose check was not successful. Town names
+// hold a comma ("Brookline, MA"), so semicolons separate them.
+export const UNCHECKED_TOWNS = 'Towns that could not be checked';
 
 function digestDate(context: DigestEmailContext): string {
   return new Intl.DateTimeFormat('en-US', {
@@ -59,11 +61,17 @@ function itemText(item: DigestItem): string {
 export function digestEmail(digest: Digest, context: DigestEmailContext) {
   const date = digestDate(context);
   const preferences = `${context.origin}/preferences`;
-  const empty = digest.upcoming.length === 0 && digest.groups.length === 0;
+  const towns = digest.incomplete ? `${UNCHECKED_TOWNS}: ${digest.incomplete.towns.join('; ')}.` : '';
   const note = `Your weekly digest arrives every Sunday at 6:00 PM (${context.timeZone}).`;
 
-  const sections = empty
-    ? `<p style="margin:24px 0 0">${escapeHtml(EMPTY_DIGEST)}</p>`
+  const notice = digest.incomplete
+    ? `<div class="notice" style="margin:24px 0 0;padding:14px 16px;border:1px solid #e6d3a3;border-radius:12px;background:#fbf5e6">
+    <div style="font-weight:bold">${escapeHtml(digest.incomplete.label)}</div>
+    <div class="muted" style="${MUTED};margin-top:4px">${escapeHtml(towns)}</div>
+  </div>`
+    : '';
+  const sections = digest.emptyMessage
+    ? `<p style="margin:24px 0 0">${escapeHtml(digest.emptyMessage)}.</p>`
     : [
         digest.upcoming.length ? sectionHeading('Upcoming meetings') + digest.upcoming.map(itemHtml).join('') : '',
         digest.groups.length
@@ -85,6 +93,7 @@ export function digestEmail(digest: Digest, context: DigestEmailContext) {
   .note { color:#aab8ad !important; border-color:#2d3e34 !important }
   .link, .topic { color:#d9e9af !important }
   .muted { color:#aab8ad !important }
+  .notice { background:#2b2716 !important; border-color:#5b4f2c !important }
 }
 </style></head>
 <body style="margin:0;background:#f7f8f4">
@@ -96,19 +105,23 @@ export function digestEmail(digest: Digest, context: DigestEmailContext) {
   <div class="brand" style="font:25px 'DM Serif Display',Georgia,serif;letter-spacing:-1px;color:#2e533b">Civic Radar</div>
   <h1 style="margin:28px 0 4px;font:normal 30px/1.15 'DM Serif Display',Georgia,serif;letter-spacing:-1px">${DIGEST_TITLE}</h1>
   <div class="muted" style="${MUTED}">${escapeHtml(date)}</div>
+  ${notice}
   ${sections}
   <p class="note" style="margin:24px 0 0;border-top:1px solid #cdd5c9;padding-top:20px;${MUTED}">${escapeHtml(note)}<br>
   <a style="color:inherit" href="${escapeHtml(preferences)}">Change email preferences</a></p>
 </td></tr></table></td></tr></table></body></html>`;
 
-  const textSections = empty
-    ? [EMPTY_DIGEST]
-    : [
+  const textSections = [
+    ...(digest.incomplete ? [`${digest.incomplete.label}\n${towns}`] : []),
+    ...(digest.emptyMessage
+      ? [`${digest.emptyMessage}.`]
+      : [
         ...(digest.upcoming.length ? ['UPCOMING MEETINGS', ...digest.upcoming.map(itemText)] : []),
         ...(digest.groups.length
           ? ['UPDATES', ...digest.groups.flatMap((group) => [`-- ${group.topic} --`, ...group.items.map(itemText)])]
           : []),
-      ];
+      ]),
+  ];
 
   return {
     subject: `${DIGEST_TITLE} — ${date}`,

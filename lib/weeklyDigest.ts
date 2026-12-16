@@ -8,6 +8,9 @@
 // SRS-408.4, EG, Digest item details
 // SRS-408.10, EG, Digest upcoming meeting selection
 // SRS-408.11, EG, Update grouping by topic
+// SRS-408.5, EG, Empty week message
+// SRS-408.6, EG, Incomplete week label
+// SRS-408.12, EG, Incomplete town list
 
 import { describeAlert, NOT_PROVIDED, RECORDING_SUMMARY, type AlertRow } from './alerts';
 import { formatDashboardStart } from './dashboardMeetings';
@@ -38,6 +41,9 @@ export type DigestInput = {
   scheduledFor: Date; // this digest, Sunday 6:00 PM (exclusive end of the period)
   updates: DigestUpdateRow[];
   meetings: DigestMeetingRow[];
+  // SRS-408.6: the towns of the resident's required checks whose most recent
+  // check this period was not successful (digest_unsuccessful_check_towns).
+  uncheckedTowns: string[];
   origin: string; // e.g. https://civicradar.onrender.com
 };
 
@@ -54,7 +60,15 @@ export type DigestItem = {
 };
 
 export type DigestTopicGroup = { topic: string; items: DigestItem[] };
-export type Digest = { upcoming: DigestItem[]; groups: DigestTopicGroup[] };
+export type Digest = {
+  upcoming: DigestItem[];
+  groups: DigestTopicGroup[];
+  incomplete: { label: string; towns: string[] } | null; // SRS-408.6, SRS-408.12
+  emptyMessage: string | null; // SRS-408.5
+};
+
+export const EMPTY_WEEK = 'No matching meeting updates were found for your weekly digest this week';
+export const INCOMPLETE_WEEK = 'Weekly check incomplete; updates may be missing';
 
 // SRS-408.11: updates from meetings matched by no followed topic (followed directly).
 export const FOLLOWED_MEETINGS_GROUP = 'Meetings you follow';
@@ -173,5 +187,12 @@ export function buildDigest(input: DigestInput): Digest {
         .map((row) => describeDigestUpdate(row, input.origin)),
     }));
 
-  return { upcoming, groups };
+  // SRS-408.6 and SRS-408.12: a required check that was not successful labels
+  // the digest and names each such town once, A to Z. SRS-408.5: only with
+  // every check successful can an empty digest say nothing was found.
+  const towns = [...new Set(input.uncheckedTowns)].sort(byName);
+  const incomplete = towns.length ? { label: INCOMPLETE_WEEK, towns } : null;
+  const emptyMessage = !incomplete && upcoming.length === 0 && groups.length === 0 ? EMPTY_WEEK : null;
+
+  return { upcoming, groups, incomplete, emptyMessage };
 }
