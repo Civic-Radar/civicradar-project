@@ -140,7 +140,7 @@ function formatMeetingDate(startAt: string, timeZone: string): string | null {
   }
 }
 
-const RECORDING_SUMMARY = 'Recordings are not summarized';
+export const RECORDING_SUMMARY = 'Recordings are not summarized';
 
 /**
  * SRS-403.2: the details of a meeting-record alert, or null for any other
