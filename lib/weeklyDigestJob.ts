@@ -4,15 +4,13 @@
 // the email service. The rules are pure functions in weeklyDigestDelivery.ts,
 // weeklyDigest.ts and digestEmail.ts; this file only reads, sends and records.
 
-import { setTimeout as delay } from 'node:timers/promises';
 import { digestEmail } from './digestEmail';
 import { submitResidentEmail } from './emailDelivery';
 import { nextDigestAt } from './emailPreferences';
-import { providerResult } from './individualEmail';
+import { emailJobSetup, requestSpacing, startEmailScheduler } from './emailJob';
 import { readAllRows } from './pagedRead';
-import { emailConfig, sendEmail } from './resend';
+import { sendThroughResend } from './resend';
 import type { SupabaseClient } from './residentAuth';
-import { getSupabaseClient } from './supabase';
 import { buildDigest, type DigestMeetingRow } from './weeklyDigest';
 import {
   digestChoices,
@@ -45,11 +43,9 @@ async function createDigest(db: SupabaseClient, digest: DueDigest): Promise<numb
 }
 
 export async function processWeeklyDigests(db: SupabaseClient, now: Date = new Date()) {
-  const development = process.env.NODE_ENV === 'development';
-  const recipient = development ? process.env.WEEKLY_DIGEST_TEST_RECIPIENT?.trim().toLowerCase() : undefined;
-  if (development && !recipient) return;
-  const config = emailConfig();
-  if (!config) return;
+  const setup = emailJobSetup('WEEKLY_DIGEST_TEST_RECIPIENT');
+  if (!setup) return;
+  const { config, recipient } = setup;
 
   // The email service asked every sender to wait (SRS-406.2); try after that.
   const waiting = await db.from('email_submissions').select('submission_id').gt('retry_after', now.toISOString()).limit(1);
@@ -64,7 +60,7 @@ export async function processWeeklyDigests(db: SupabaseClient, now: Date = new D
     db.from('weekly_digests').select('digest_id, user_id, scheduled_for, handled_at')
       .gt('scheduled_for', new Date(now.getTime() - RECENT_DIGESTS_MS).toISOString()).order('digest_id').range(from, to));
 
-  let lastRequest = 0;
+  const spacing = requestSpacing();
   for (const digest of dueDigests(digestResidents(accounts, preferences, recipient), records, now)) {
     try {
       const digestId = digest.digestId ?? (await createDigest(db, digest));
@@ -82,11 +78,9 @@ export async function processWeeklyDigests(db: SupabaseClient, now: Date = new D
           db.rpc('digest_unsuccessful_check_towns', period).range(from, to)),
       ]);
 
-      // Space provider calls out, as the individual email job does.
-      const wait = lastRequest + 550 - Date.now();
-      if (wait > 0) await delay(wait);
+      await spacing.wait();
       const outcome = await submitResidentEmail(db, digest.userId, { kind: 'digest', digestId }, async (types, address, signal) => {
-        lastRequest = Date.now();
+        spacing.sent();
         const contents = buildDigest({
           choices: digestChoices(types),
           timeZone: digest.timeZone,
@@ -98,9 +92,7 @@ export async function processWeeklyDigests(db: SupabaseClient, now: Date = new D
           origin: config.origin,
         });
         const message = digestEmail(contents, { scheduledFor: digest.scheduledFor, timeZone: digest.timeZone, origin: config.origin });
-        const response = await sendEmail(config, address, message, signal);
-        const receipt = response.ok ? await response.json().catch(() => null) : null;
-        return providerResult(response.status, receipt?.id, response.headers.get('Retry-After'), Date.now());
+        return sendThroughResend(config, address, message, signal);
       }, recipient);
       if (outcome === 'rate-limited') return; // still open; the wait check above holds the next try
       if (outcome === 'outside-test') continue;
@@ -115,28 +107,13 @@ export async function processWeeklyDigests(db: SupabaseClient, now: Date = new D
   }
 }
 
-type WorkerGlobal = typeof globalThis & { civicRadarWeeklyDigestTimer?: NodeJS.Timeout };
-
 export function startWeeklyDigestScheduler() {
-  const scope = globalThis as WorkerGlobal;
-  if (process.env.WEEKLY_DIGEST_ENABLED !== 'true' || scope.civicRadarWeeklyDigestTimer) return;
-  const db = getSupabaseClient();
-  if (!db || !process.env.SUPABASE_SERVICE_ROLE_KEY || !emailConfig()) {
-    console.error('Weekly digest delivery requires Supabase service credentials, Resend and an app URL.');
-    return;
-  }
-  let busy = false;
-  const tick = async () => {
-    if (busy) return;
-    busy = true;
-    try {
-      await processWeeklyDigests(db);
-    } catch {
-      console.error('Could not load weekly digests.');
-    } finally {
-      busy = false;
-    }
-  };
-  scope.civicRadarWeeklyDigestTimer = setInterval(tick, 60_000);
-  scope.civicRadarWeeklyDigestTimer.unref?.();
+  startEmailScheduler({
+    name: 'Weekly digest delivery',
+    enabledVar: 'WEEKLY_DIGEST_ENABLED',
+    timerKey: 'civicRadarWeeklyDigestTimer',
+    everyMs: 60_000,
+    failure: 'Could not load weekly digests.',
+    run: (db) => processWeeklyDigests(db),
+  });
 }
