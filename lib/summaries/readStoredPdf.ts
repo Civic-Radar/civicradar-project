@@ -5,7 +5,9 @@ import { DOCUMENTS_BUCKET } from '../retrieval/storeDocumentFile';
 // The Messages API limits a request to 32 MB, and base64 adds a third, so a
 // raw file can be about 24 MB. 20 MiB leaves room for the prompt and JSON.
 // Pages are not counted: the API rejects a PDF over its page limit itself.
-// A larger file is split into parts of at most this size (SRS-204.6).
+// A larger file is sent as a link instead (SRS-204.6): the API accepts
+// 128 MB per request, but encoding a 50 MB file in this process could use
+// more memory than the server has.
 export const MAX_PDF_BYTES = 20 * 1024 * 1024;
 
 // The largest stored file the summarizer reads: the document size limit
@@ -26,7 +28,7 @@ export interface StoredPdfInput {
 // and unexpected Storage errors throw instead. Either way the caller closes
 // the attempt as Failed.
 export type StoredPdfResult =
-  | { ok: true; pdfBytes: Uint8Array; sizeBytes: number }
+  | { ok: true; pdfBytes: Uint8Array; sizeBytes: number; path: string }
   | { ok: false; reason: 'missing' }
   | { ok: false; reason: 'not_pdf'; detail: 'mime_type' | 'header' }
   | { ok: false; reason: 'too_large'; sizeBytes: number }
@@ -105,5 +107,5 @@ export async function readStoredPdf(
     return { ok: false, reason: 'too_large', sizeBytes: pdfBytes.length };
   }
 
-  return { ok: true, pdfBytes, sizeBytes: pdfBytes.length };
+  return { ok: true, pdfBytes, sizeBytes: pdfBytes.length, path };
 }

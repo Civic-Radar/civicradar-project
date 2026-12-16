@@ -8,8 +8,8 @@ import {
   type FinishResult,
   type InProgressAttempt,
 } from './attempts';
-import { standardStoragePath } from '../retrieval/storeDocumentFile';
-import { readStoredPdf, type StoredPdfResult } from './readStoredPdf';
+import { DOCUMENTS_BUCKET, standardStoragePath } from '../retrieval/storeDocumentFile';
+import { MAX_PDF_BYTES, readStoredPdf, type StoredPdfResult } from './readStoredPdf';
 import { summarizeDocument, type SummaryResult } from './summarize';
 
 // Cost caps: the most summary jobs one retrieval run or one process call starts.
@@ -19,6 +19,10 @@ export const MAX_SUMMARIES_PER_PROCESS_CALL = 5;
 // The most attempts one runSummaryJob call runs for its document, the same as
 // the 3-attempt limit in finish_summary_attempt (SRS-210.1).
 export const MAX_ATTEMPTS_PER_JOB = 3;
+
+// How long the link to a PDF over MAX_PDF_BYTES stays valid (SRS-204.6): the
+// 15-minute stale window, longer than one attempt's request and its retry.
+export const PDF_LINK_SECONDS = 15 * 60;
 
 const SUMMARY_SETTINGS = ['SUMMARY_API_KEY','SUMMARY_MODEL', 'SUPABASE_SERVICE_ROLE_KEY'] as const;
 
@@ -123,10 +127,22 @@ async function produceSummary(
     return failed('read', stored.reason);
   }
 
+  // A PDF over MAX_PDF_BYTES is sent as a time-limited link the AI service
+  // downloads itself (SRS-204.6). Never logged: the link opens the file.
+  let pdfUrl: string | undefined;
+  if (stored.sizeBytes > MAX_PDF_BYTES) {
+    const { data, error } = await supabase.storage.from(DOCUMENTS_BUCKET).createSignedUrl(stored.path, PDF_LINK_SECONDS);
+    if (error || !data?.signedUrl) {
+      return failed('read', 'error', `Could not create a link to the stored PDF: ${error?.message ?? 'no link returned'}`);
+    }
+    pdfUrl = data.signedUrl;
+  }
+
   let summary: SummaryResult;
   try {
     summary = await summarizeDocument({
       pdfBytes: stored.pdfBytes,
+      ...(pdfUrl ? { pdfUrl } : {}),
       documentType: document.document_type,
       title: document.title,
       townName,

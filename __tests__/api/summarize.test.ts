@@ -120,6 +120,17 @@ describe('summarizeDocument (SRS-204.1, SRS-NFR-7)', () => {
     ]);
   });
 
+  it('sends a link in place of the file when pdfUrl is set (SRS-204.6)', async () => {
+    sdk.create.mockResolvedValue(textReply(SUMMARY_120));
+    const url = 'https://storage.example.test/signed/1/1166.pdf?token=abc';
+
+    await summarize({ ...INPUT, pdfUrl: url });
+
+    const request = sdk.create.mock.calls[0][0] as { messages: { content: unknown[] }[] };
+    expect(request.messages[0].content[0]).toEqual({ type: 'document', source: { type: 'url', url } });
+    expect(JSON.stringify(request)).not.toContain(PDF_BASE64);
+  });
+
   it('inserts a title containing $& or $1 literally', async () => {
     sdk.create.mockResolvedValue(textReply(SUMMARY_120));
 
