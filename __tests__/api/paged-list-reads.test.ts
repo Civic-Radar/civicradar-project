@@ -36,7 +36,10 @@ function query(table: string) {
       db.refused += 1;
       return { data: null, error: { message: 'Request-URI Too Long' } };
     }
-    const matching = (db.tables[table] ?? []).filter((row) => filters.every((match) => match(row)));
+    // effective_followed_towns is the view from supabase/schema.sql (bug #1082): a user's own follows plus
+    // the towns their organization shares. These users belong to no organization, so it is their own follows.
+    const source = table === 'effective_followed_towns' ? db.tables.user_followed_towns : db.tables[table];
+    const matching = (source ?? []).filter((row) => filters.every((match) => match(row)));
     const sorted = [...matching].sort((a, b) => {
       for (const { column, ascending, nullsFirst } of sorts) {
         const x = a[column] as string | number | null;
