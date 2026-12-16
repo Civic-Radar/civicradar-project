@@ -195,10 +195,15 @@ function createFakeSupabase() {
 
   function finishSummaryAttempt(args: Row) {
     const keys = Object.keys(args).sort().join(',');
-    if (keys !== 'p_attempt_id,p_outcome,p_summary_text') {
+    // p_failure_reason is optional, as its DEFAULT NULL makes it (SRS-210.4).
+    if (keys !== 'p_attempt_id,p_outcome,p_summary_text' && keys !== 'p_attempt_id,p_failure_reason,p_outcome,p_summary_text') {
       return pgError('PGRST202', 'Could not find the function public.finish_summary_attempt');
     }
     const { p_attempt_id: attemptId, p_outcome: outcome, p_summary_text: text } = args;
+    const failureReason = args.p_failure_reason ?? null;
+    if (outcome === 'Succeeded' && failureReason !== null) {
+      return pgError('22023', 'finish_summary_attempt: a succeeded attempt takes no failure reason');
+    }
     // Worst case: the error details carry the summary text.
     const raise = (message: string) =>
       pgError('22023', `finish_summary_attempt: ${message}`, typeof text === 'string' ? text : null);
@@ -224,6 +229,7 @@ function createFakeSupabase() {
     const savedCount = attempts.length;
     const now = dbNow();
     attempt.outcome = outcome;
+    attempt.failure_reason = failureReason;
     attempt.ended_at = toMs(now) >= toMs(attempt.started_at) ? now : attempt.started_at;
     let result = 'closed';
     if (outcome === 'Succeeded') {
@@ -668,9 +674,9 @@ describe('Summary generation start (SRS-204.1)', () => {
     await vi.waitFor(() => expect(fake.rpcCalls).toHaveLength(3));
     await flushJobs();
 
-    // Each failure records the next attempt, up to 3 (SRS-210.1).
+    // Each failure records the next attempt, up to 3 (SRS-210.1), with its reason (SRS-210.4).
     expect(fake.rpcCalls.map((call) => call.args)).toEqual(
-      [1, 2, 3].map((id) => ({ p_attempt_id: id, p_outcome: 'Failed', p_summary_text: null })),
+      [1, 2, 3].map((id) => ({ p_attempt_id: id, p_outcome: 'Failed', p_summary_text: null, p_failure_reason: 'Summary too long' })),
     );
 
     const attempts = attemptsFor(fake, 31);
@@ -812,7 +818,7 @@ describe('Summary generation start (SRS-204.1)', () => {
     await flushJobs();
 
     expect(fake.rpcCalls.map((call) => call.args)).toEqual(
-      [1, 2, 3].map((id) => ({ p_attempt_id: id, p_outcome: 'Failed', p_summary_text: null })),
+      [1, 2, 3].map((id) => ({ p_attempt_id: id, p_outcome: 'Failed', p_summary_text: null, p_failure_reason: 'AI service error' })),
     );
     expect(attemptsFor(fake, 31)).toEqual([1, 2, 3].map(() => expect.objectContaining({ outcome: 'Failed' })));
     expect(documentRow(fake, 31)).toMatchObject({ summary_status: 'Failed', summary_text: null });
@@ -834,7 +840,7 @@ describe('Summary generation start (SRS-204.1)', () => {
     expect(fake.events).toContain('storage.download documents/1/1166.pdf');
     expect(summarizeDocument).not.toHaveBeenCalled();
     expect(fake.rpcCalls.map((call) => call.args)).toEqual(
-      [1, 2, 3].map((id) => ({ p_attempt_id: id, p_outcome: 'Failed', p_summary_text: null })),
+      [1, 2, 3].map((id) => ({ p_attempt_id: id, p_outcome: 'Failed', p_summary_text: null, p_failure_reason: 'File missing' })),
     );
     expect(attemptsFor(fake, 31)).toEqual([1, 2, 3].map(() => expect.objectContaining({ outcome: 'Failed' })));
     expect(documentRow(fake, 31)).toMatchObject({ summary_status: 'Failed', summary_text: null });

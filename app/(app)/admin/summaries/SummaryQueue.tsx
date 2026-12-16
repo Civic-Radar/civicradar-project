@@ -8,7 +8,8 @@ import Badge, { type BadgeTone } from '../../../components/ui/Badge';
 import { inputClasses } from '../../../components/ui/TextField';
 import type { DocumentListEntry } from '../../documents/useDocuments';
 import { useDocuments } from '../../documents/useDocuments';
-import { QUEUE_STATUSES, summaryQueueEntries, type QueueStatus } from './queueFilter';
+import { QUEUE_STATUSES, failureReasonText, summaryQueueEntries, type QueueStatus } from './queueFilter';
+import { useFailureReasons, type FailureReasons } from '../../../admin/summaries/useFailureReasons';
 
 const STATUS_TONE: Record<DocumentListEntry['summary_status'], BadgeTone> = {
   Complete: 'success',
@@ -18,9 +19,11 @@ const STATUS_TONE: Record<DocumentListEntry['summary_status'], BadgeTone> = {
 
 // Every document from every supported town with its summary status, read from
 // GET /api/documents?scope=all. The title search and status filter run in the
-// browser and narrow the list as the administrator types or chooses.
+// browser and narrow the list as the administrator types or chooses. A Failed
+// document also shows why its last attempt failed (SRS-217.5, SRS-217.6).
 export default function SummaryQueue() {
   const state = useDocuments('all');
+  const failure = useFailureReasons();
   const [term, setTerm] = useState('');
   const [status, setStatus] = useState<QueueStatus>('');
 
@@ -66,14 +69,26 @@ export default function SummaryQueue() {
             </label>
           </div>
 
-          <QueueList documents={summaryQueueEntries(state.documents, term, status)} empty={state.documents.length === 0} />
+          <QueueList
+            documents={summaryQueueEntries(state.documents, term, status)}
+            empty={state.documents.length === 0}
+            reasons={failure.loaded ? failure.reasons : null}
+          />
         </>
       )}
     </section>
   );
 }
 
-function QueueList({ documents, empty }: { documents: DocumentListEntry[]; empty: boolean }) {
+function QueueList({
+  documents,
+  empty,
+  reasons,
+}: {
+  documents: DocumentListEntry[];
+  empty: boolean;
+  reasons: FailureReasons | null;
+}) {
   if (documents.length === 0) {
     return (
       <p role="status" className="mt-6 py-10 text-center font-semibold text-fg">
@@ -96,6 +111,9 @@ function QueueList({ documents, empty }: { documents: DocumentListEntry[]; empty
             <p className="mt-1 text-sm text-fg-muted">
               {[doc.document_type, doc.town_name].filter(Boolean).join(' · ')}
             </p>
+            {doc.summary_status === 'Failed' && failureReasonText(doc.document_id, reasons) ? (
+              <p className="mt-1 text-sm font-medium text-danger-soft">{failureReasonText(doc.document_id, reasons)}</p>
+            ) : null}
           </div>
           <Badge tone={STATUS_TONE[doc.summary_status]} className="px-3 py-1.5 text-sm">{doc.summary_status}</Badge>
         </li>

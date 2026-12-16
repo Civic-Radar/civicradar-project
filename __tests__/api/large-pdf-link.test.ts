@@ -102,7 +102,7 @@ describe('runSummaryJob with a PDF over MAX_PDF_BYTES (SRS-204.6)', () => {
     const outcome = await runSummaryJob(fakeSupabase(), ATTEMPT);
 
     expect(mocks.summarizeDocument).not.toHaveBeenCalled();
-    expect(mocks.finishAttempt).toHaveBeenCalledWith(expect.anything(), ATTEMPT, { outcome: 'Failed' });
+    expect(mocks.finishAttempt).toHaveBeenCalledWith(expect.anything(), ATTEMPT, { outcome: 'Failed', failureReason: 'File unreadable' });
     expect(outcome).toMatchObject({ kind: 'failed', stage: 'read', reason: 'error' });
   });
 });
