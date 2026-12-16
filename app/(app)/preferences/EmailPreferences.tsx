@@ -39,12 +39,24 @@ const CHOICE_HINTS: Record<DeliveryChoice, string> = {
 
 // What the card edits and saves, plus the saved schedule (SRS-408.9), which
 // changes only when a save comes back, not while the resident types.
-type EmailForm = { choices: DeliveryChoices; timeZone: string; schedule: Schedule };
+type EmailForm = {
+  choices: DeliveryChoices;
+  timeZone: string;
+  schedule: Schedule;
+  deliveryState: Schedule['deliveryState'];
+  pauseLocal: string;
+  deliveryEdited: boolean;
+};
+
+// datetime-local uses the device clock, independent of the digest time zone.
+function localMinute(date: Date): string {
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
 
 // What each delivery state means, next to its name.
 const STATE_HINTS: Record<Schedule['deliveryState'], string> = {
   Active: 'Emails go out as chosen above',
-  Paused: 'No emails until you resume',
+  Paused: 'No emails until the pause ends',
   Off: 'No emails are sent',
 };
 
@@ -153,7 +165,12 @@ export default function EmailPreferences() {
         : 'Active';
       const schedule =
         typeof data.nextDigestAt === 'string' ? { timeZone, nextDigestAt: data.nextDigestAt, deliveryState } : null;
-      return schedule ? { choices: data.choices as DeliveryChoices, timeZone, schedule } : null;
+      const pause = typeof data.pausedUntil === 'string' ? new Date(data.pausedUntil) : null;
+      return schedule ? {
+        choices: data.choices as DeliveryChoices, timeZone, schedule, deliveryState,
+        pauseLocal: pause && Number.isFinite(pause.getTime()) ? localMinute(pause) : '',
+        deliveryEdited: false,
+      } : null;
     },
     loadError: LOAD_ERROR,
     saveError: SAVE_ERROR,
@@ -171,7 +188,20 @@ export default function EmailPreferences() {
 
   function handleSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (values) form.save({ ...values.choices, timeZone: values.timeZone });
+    if (!values) return;
+    const { deliveryState, deliveryEdited, pauseLocal } = values;
+    const preferences = { ...values.choices, timeZone: values.timeZone };
+    if (!deliveryEdited) return form.save(preferences);
+    if (deliveryState !== 'Paused') return form.save({ ...preferences, deliveryState });
+
+    const deadline = new Date(pauseLocal);
+    if (!(deadline > new Date()) || localMinute(deadline) !== pauseLocal) {
+      const input = event.currentTarget.elements.namedItem('pauseUntil') as HTMLInputElement;
+      input.setCustomValidity('Choose a valid future date and time in your device time zone.');
+      input.reportValidity();
+      return;
+    }
+    form.save({ ...preferences, deliveryState, pausedUntil: deadline.toISOString() });
   }
 
   if (loading) return <p className="mt-6 text-fg-subtle">Loading…</p>;
@@ -199,6 +229,44 @@ export default function EmailPreferences() {
         </legend>
         <p className="mb-5 text-sm text-fg-muted">Choose how each kind of update reaches your inbox.</p>
 
+        <fieldset className="mb-7 min-w-0">
+          <legend className="mb-2 text-sm font-semibold text-fg">Email delivery</legend>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {DELIVERY_STATES.map((state) => (
+              <OptionBox key={state}>
+                <input
+                  type="radio"
+                  name="deliveryState"
+                  value={state}
+                  checked={values.deliveryState === state}
+                  onChange={() => form.edit((current) => ({ ...current, deliveryState: state, deliveryEdited: true }))}
+                  className="h-4 w-4 accent-accent-strong"
+                />
+                {state}
+              </OptionBox>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-fg-muted">
+            In-app alerts stay on. Choose Active and save to resume with your saved choices.
+          </p>
+          {values.deliveryState === 'Paused' && (
+            <label className="mt-3 block text-sm font-medium text-fg">
+              Resume emails on ({Intl.DateTimeFormat().resolvedOptions().timeZone}, device time)
+              <input
+                type="datetime-local"
+                name="pauseUntil"
+                required
+                className={inputClasses('mt-1 block max-w-sm')}
+                value={values.pauseLocal}
+                onChange={(event) => {
+                  event.target.setCustomValidity('');
+                  const pauseLocal = event.target.value;
+                  form.edit((current) => ({ ...current, pauseLocal, deliveryEdited: true }));
+                }}
+              />
+            </label>
+          )}
+        </fieldset>
         <EmailChoiceFields choices={values.choices} onChange={choose} />
         <TimeZoneField value={values.timeZone} onChange={setTimeZone} />
         <DigestScheduleSummary schedule={values.schedule} />

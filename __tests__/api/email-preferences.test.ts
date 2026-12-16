@@ -69,12 +69,15 @@ vi.mock('../../lib/supabase', () => {
   };
 });
 
+import { getSupabaseClient } from '../../lib/supabase';
+import { submitResidentEmail } from '../../lib/emailDelivery';
 import { GET, PUT } from '../../app/api/email-preferences/route';
 import { DigestScheduleSummary, EmailChoiceFields, TimeZoneField } from '../../app/(app)/preferences/EmailPreferences';
 import {
   choicesFromRow,
   DEFAULT_DELIVERY,
   EMAIL_TYPES,
+  type EmailTypeKey,
   parseDeliveryChoices,
   deliveryStateFromRow,
   describeNextDigest,
@@ -437,7 +440,7 @@ describe('Digest schedule display (SRS-408.9)', () => {
 
   it('shows Paused and Off with what they mean', () => {
     expect(draw({ timeZone: 'America/New_York', nextDigestAt: NEXT_SUNDAY_6PM_EASTERN, deliveryState: 'Paused' }))
-      .toContain('Delivery Paused · No emails until you resume');
+      .toContain('Delivery Paused · No emails until the pause ends');
     expect(draw({ timeZone: 'America/New_York', nextDigestAt: NEXT_SUNDAY_6PM_EASTERN, deliveryState: 'Off' }))
       .toContain('Delivery Off · No emails are sent');
   });
@@ -462,5 +465,75 @@ describe('Digest schedule display (SRS-408.9)', () => {
     const text = draw({ timeZone: saved.timeZone, nextDigestAt: saved.nextDigestAt, deliveryState: saved.deliveryState });
     expect(text).toContain('Time zone America/Chicago');
     expect(text).toContain('Next digest Sunday, December 20, 2026, 6:00 PM (UTC-06:00)');
+  });
+});
+
+describe('Email suppression (SRS-407.1, 407.2, 407.3)', () => {
+  const choices = { upcoming: 'Both', materials: 'Weekly digest', records: 'Individual' };
+  const friday = '2026-12-18T23:00:00.000Z';
+  const load = async () => (await GET(req('GET'))).json();
+
+  it('keeps the chosen types through Off, a reload and manual resume', async () => {
+    await PUT(req('PUT', { ...choices, deliveryState: 'Off' }));
+    expect(await load()).toMatchObject({ deliveryState: 'Off', choices });
+    await PUT(req('PUT', { ...choices, deliveryState: 'Active' }));
+    expect(await load()).toMatchObject({ deliveryState: 'Active', choices });
+  });
+
+  it('pauses through Thursday, then resumes at exactly Friday 6 PM Eastern without a write', async () => {
+    await PUT(req('PUT', { ...choices, deliveryState: 'Paused', pausedUntil: friday }));
+    vi.setSystemTime(new Date('2026-12-17T23:00:00Z'));
+    expect(await load()).toMatchObject({ deliveryState: 'Paused', pausedUntil: friday });
+    vi.setSystemTime(new Date(friday));
+    db.calls.length = 0;
+    expect(await load()).toMatchObject({ deliveryState: 'Active', choices });
+    expect(writes()).toEqual([]);
+  });
+
+  it.each(['Active', 'Off'])('clears the pause deadline when switching to %s', async (deliveryState) => {
+    await PUT(req('PUT', { ...choices, deliveryState: 'Paused', pausedUntil: friday }));
+    await PUT(req('PUT', { ...choices, deliveryState }));
+    expect(db.rows.get('user-123')).toMatchObject({ delivery_state: deliveryState, paused_until: null });
+  });
+
+  it.each([
+    { deliveryState: 'Other' }, { deliveryState: 'Paused' }, { pausedUntil: friday },
+    { deliveryState: 'Off', pausedUntil: friday },
+    ...['invalid', '2026-12-18T18:00', '2027-02-30T12:00:00.000Z', NOW.toISOString()].map(pausedUntil => ({ deliveryState: 'Paused', pausedUntil })),
+  ])('rejects invalid changes without writing %j', async (change) => {
+    expect((await PUT(req('PUT', { ...choices, ...change }))).status).toBe(400);
+    expect(writes()).toEqual([]);
+  });
+});
+
+describe('Email submission (SRS-407.1–3)', () => {
+  const choices = { upcoming: 'Both', materials: 'Weekly digest', records: 'Individual' };
+  const friday = '2026-12-18T23:00:00.000Z';
+
+  it.each(['Off', 'Paused'] as const)('blocks both kinds while %s and uses the saved choices on resume', async (state) => {
+    const client = getSupabaseClient()!;
+    const submit = vi.fn(async () => {});
+    const send = (kind: EmailTypeKey | 'digest') => submitResidentEmail(client, 'user-123', kind, submit);
+    await PUT(req('PUT', { ...choices, deliveryState: state, ...(state === 'Paused' ? { pausedUntil: friday } : {}) }));
+    vi.setSystemTime(new Date('2026-12-17T23:00:00Z'));
+    await send('upcoming');
+    await send('digest');
+    expect(submit).not.toHaveBeenCalled();
+
+    if (state === 'Off') await PUT(req('PUT', { ...choices, deliveryState: 'Active' }));
+    else vi.setSystemTime(new Date(friday));
+    await send('materials');
+    expect(submit).not.toHaveBeenCalled();
+    await send('digest');
+    expect(submit).toHaveBeenCalledWith(['upcoming', 'materials']);
+    await send('records');
+    expect(submit).toHaveBeenLastCalledWith(['records']);
+  });
+
+  it('does not send when the preference lookup fails', async () => {
+    db.results['email_preferences.select'] = { error: dbError };
+    const submit = vi.fn();
+    await expect(submitResidentEmail(getSupabaseClient()!, 'user-123', 'digest', submit)).rejects.toThrow();
+    expect(submit).not.toHaveBeenCalled();
   });
 });

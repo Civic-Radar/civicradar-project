@@ -196,3 +196,41 @@ export function describeNextDigest(timeZone: string, nextDigestAt: string): { wh
   const offset = zoneName === 'GMT' ? 'UTC+00:00' : zoneName.replace('GMT', 'UTC').replace('−', '-');
   return { when: `${date}, ${time}`, offset };
 }
+
+// SRS-407.1–3: an expired pause resumes automatically, even if nobody opens
+// Preferences to update the stored row. A missing or invalid deadline stays paused.
+export type DeliverySettings = { delivery_state: string; paused_until?: string | null };
+
+export function effectiveDeliveryState(row: DeliverySettings | null, now: Date): DeliveryState {
+  const state = deliveryStateFromRow(row);
+  if (state === 'Paused' && row?.paused_until && Date.parse(row.paused_until) <= now.getTime()) return 'Active';
+  return state;
+}
+
+// A client saving only choices or a time zone must leave suppression untouched.
+export function readDeliveryChange(body: unknown, now: Date) {
+  if (!body || typeof body !== 'object') return null;
+  const { deliveryState, pausedUntil } = body as Record<string, unknown>;
+  if (deliveryState === undefined && pausedUntil === undefined) return {};
+  if (deliveryState === 'Active' || deliveryState === 'Off') {
+    return pausedUntil == null ? { delivery_state: deliveryState, paused_until: null } : null;
+  }
+  if (deliveryState !== 'Paused' || typeof pausedUntil !== 'string') return null;
+  // Require an unambiguous UTC timestamp and reject rolled-over calendar dates.
+  const deadline = new Date(pausedUntil);
+  if (!(deadline > now) || deadline.toISOString() !== pausedUntil.replace(/:([0-9]{2})Z$/, ':$1.000Z')) return null;
+  return { delivery_state: deliveryState, paused_until: deadline.toISOString() };
+}
+
+// SRS-407.1–3: suppression applies to email only. Reuse the resident's saved
+// choices as soon as the pause expires or they turn email back on.
+export function allowedEmailTypes(
+  row: (DeliveryRow & DeliverySettings) | null,
+  kind: EmailTypeKey | 'digest',
+  now: Date,
+): EmailTypeKey[] {
+  if (effectiveDeliveryState(row, now) !== 'Active') return [];
+  const choices = choicesFromRow(row);
+  if (kind !== 'digest') return choices[kind] === 'Weekly digest' ? [] : [kind];
+  return EMAIL_TYPES.map(({ key }) => key).filter((key) => choices[key] !== 'Individual');
+}
