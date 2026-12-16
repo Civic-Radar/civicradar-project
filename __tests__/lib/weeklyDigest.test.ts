@@ -1,8 +1,11 @@
+import { digestEmail, UNCHECKED_TOWNS } from '../../lib/digestEmail';
 import {
   buildDigest,
   digestTopicOf,
   emailTypeOfUpdate,
+  EMPTY_WEEK,
   FOLLOWED_MEETINGS_GROUP,
+  INCOMPLETE_WEEK,
   type DigestInput,
   type DigestMeetingRow,
   type DigestUpdateRow,
@@ -64,6 +67,7 @@ function digest(overrides: Partial<DigestInput> = {}) {
     scheduledFor: new Date(SCHEDULED_FOR),
     updates: [],
     meetings: [],
+    uncheckedTowns: [],
     origin: ORIGIN,
     ...overrides,
   });
@@ -145,7 +149,7 @@ describe('Upcoming meetings first (SRS-408.3)', () => {
       ],
       updates: [update(), update({ update_type: 'Document published', material_type: 'Packet', summary_status: 'Pending' })],
     });
-    expect(Object.keys(d)).toEqual(['upcoming', 'groups']);
+    expect(Object.keys(d).slice(0, 2)).toEqual(['upcoming', 'groups']);
     expect(titles(d.upcoming)).toEqual(['Tuesday meeting', 'Friday meeting']);
     expect(d.groups.flatMap((g) => g.items)).toHaveLength(2);
   });
@@ -267,5 +271,89 @@ describe('Update grouping by topic (SRS-408.11)', () => {
       [FOLLOWED_MEETINGS_GROUP, ['followed directly']],
     ]);
     expect(digestTopicOf({ topics: ['parking', 'Housing'] })).toBe('Housing');
+  });
+});
+
+const emailOf = (d: ReturnType<typeof digest>) =>
+  digestEmail(d, { scheduledFor: new Date(SCHEDULED_FOR), timeZone: 'America/New_York', origin: ORIGIN });
+
+describe('Empty week message (SRS-408.5)', () => {
+  it('says no matching updates were found when every check succeeded and nothing qualifies', () => {
+    const d = digest();
+    expect(d.emptyMessage).toBe(EMPTY_WEEK);
+    expect(d.incomplete).toBeNull();
+    const email = emailOf(d);
+    expect(email.html).toContain(EMPTY_WEEK);
+    expect(email.text).toContain(EMPTY_WEEK);
+  });
+
+  it('shows no older content: an update from before the period is left out', () => {
+    const d = digest({ updates: [update({ detected_at: '2026-12-12T14:00:00.000Z', new_value: 'last week' })] });
+    expect(d.groups).toEqual([]);
+    expect(d.emptyMessage).toBe(EMPTY_WEEK);
+    expect(emailOf(d).html).not.toContain('last week');
+  });
+
+  it('has no message when an update or an upcoming meeting is in the digest', () => {
+    expect(digest({ updates: [update()] }).emptyMessage).toBeNull();
+    expect(digest({ meetings: [meeting()] }).emptyMessage).toBeNull();
+  });
+
+  it('has no message when a required check was not successful', () => {
+    const d = digest({ uncheckedTowns: ['Brookline, MA'] });
+    expect(d.emptyMessage).toBeNull();
+    expect(emailOf(d).text).not.toContain(EMPTY_WEEK);
+  });
+});
+
+describe('Incomplete week label (SRS-408.6)', () => {
+  it("labels the digest when one followed town's check failed", () => {
+    const d = digest({ uncheckedTowns: ['Brookline, MA'] });
+    expect(d.incomplete?.label).toBe(INCOMPLETE_WEEK);
+    const email = emailOf(d);
+    expect(email.html).toContain(INCOMPLETE_WEEK);
+    expect(email.text).toContain(INCOMPLETE_WEEK);
+  });
+
+  it('keeps the updates and meetings that were found', () => {
+    const d = digest({ uncheckedTowns: ['Brookline, MA'], updates: [update()], meetings: [meeting({ meeting_title: 'Library Trustees' })] });
+    expect(d.groups).toHaveLength(1);
+    expect(titles(d.upcoming)).toEqual(['Library Trustees']);
+    const { html } = emailOf(d);
+    expect(html.indexOf(INCOMPLETE_WEEK)).toBeLessThan(html.indexOf('Library Trustees'));
+    expect(html).toContain('Planning Board');
+  });
+
+  it('has no label when every required check succeeded', () => {
+    const d = digest({ updates: [update()] });
+    expect(d.incomplete).toBeNull();
+    expect(emailOf(d).html).not.toContain(INCOMPLETE_WEEK);
+  });
+
+  it('gives the label a dark-mode background', () => {
+    const { html } = emailOf(digest({ uncheckedTowns: ['Brookline, MA'] }));
+    const dark = html.slice(html.indexOf('@media (prefers-color-scheme: dark)'), html.indexOf('</style>'));
+    expect(html).toContain('class="notice"');
+    expect(dark).toMatch(/\.notice\b[^}]*background:/);
+  });
+});
+
+describe('Incomplete town list (SRS-408.12)', () => {
+  it('names Brookline when its check failed', () => {
+    const email = emailOf(digest({ uncheckedTowns: ['Brookline, MA'] }));
+    expect(email.html).toContain(`${UNCHECKED_TOWNS}: Brookline, MA.`);
+    expect(email.text).toContain(`${INCOMPLETE_WEEK}\n${UNCHECKED_TOWNS}: Brookline, MA.`);
+  });
+
+  it('names each town once, A to Z', () => {
+    const d = digest({ uncheckedTowns: ['Salem, MA', 'Beverly, MA', 'Salem, MA'] });
+    expect(d.incomplete?.towns).toEqual(['Beverly, MA', 'Salem, MA']);
+    expect(emailOf(d).text).toContain(`${UNCHECKED_TOWNS}: Beverly, MA; Salem, MA.`);
+  });
+
+  it('escapes a town name in the HTML', () => {
+    const { html } = emailOf(digest({ uncheckedTowns: ['Lee & <Lenox>'] }));
+    expect(html).toContain('Lee &amp; &lt;Lenox&gt;');
+    expect(html).not.toContain('<Lenox>');
   });
 });

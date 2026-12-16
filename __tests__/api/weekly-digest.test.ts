@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EMPTY_WEEK, INCOMPLETE_WEEK } from '../../lib/weeklyDigest';
 import { processWeeklyDigests, startWeeklyDigestScheduler } from '../../lib/weeklyDigestJob';
 import { getSupabaseClient } from '../../lib/supabase';
 import type { SupabaseClient } from '../../lib/residentAuth';
@@ -38,7 +39,12 @@ function update(alertId: number, town: string, title: string) {
   };
 }
 
-function database(options: { choices?: Record<string, string>; records?: object[]; waiting?: boolean; status?: string } = {}) {
+type DatabaseOptions = {
+  choices?: Record<string, string>; records?: object[]; waiting?: boolean; status?: string;
+  updates?: object[]; unchecked?: string[] | 'unreadable';
+};
+
+function database(options: DatabaseOptions = {}) {
   const tables: Record<string, Op[][]> = {};
   const rpcs: { name: string; args: Record<string, unknown> }[] = [];
   const preferences = {
@@ -59,8 +65,11 @@ function database(options: { choices?: Record<string, string>; records?: object[
     rpc: (name: string, args: Record<string, unknown>) => {
       rpcs.push({ name, args });
       return query(() => ({
-        digest_updates: { data: [update(1, 'Salem, MA', 'City Council'), update(2, 'Beverly, MA', 'Planning Board')], error: null },
+        digest_updates: { data: options.updates ?? [update(1, 'Salem, MA', 'City Council'), update(2, 'Beverly, MA', 'Planning Board')], error: null },
         digest_meetings: { data: [], error: null },
+        digest_unsuccessful_check_towns: options.unchecked === 'unreadable'
+          ? { data: null, error: { message: 'down' } }
+          : { data: (options.unchecked ?? []).map((town, index) => ({ town_id: index + 1, town })), error: null },
         claim_email_submission: { data: 99, error: null },
       })[name], []);
     },
@@ -98,6 +107,38 @@ describe('SRS-408.1 weekly digest delivery', () => {
     expect(updates?.args).toEqual({ p_user_id: 'resident', p_from: PREVIOUS, p_to: SIX_PM });
     expect(db.rpcs.find((call) => call.name === 'claim_email_submission')?.args).toMatchObject({ p_digest_id: 7, p_alert_id: null });
     expect(db.handled()).toHaveLength(1);
+  });
+
+  it("labels the digest and names the town whose check failed this week (SRS-408.6, SRS-408.12)", async () => {
+    const db = database({ unchecked: ['Brookline, MA'] });
+    await processWeeklyDigests(db.client, at(1));
+
+    expect(db.rpcs.find((call) => call.name === 'digest_unsuccessful_check_towns')?.args)
+      .toEqual({ p_user_id: 'resident', p_from: PREVIOUS, p_to: SIX_PM });
+    const message = JSON.parse(send.mock.calls[0][1].body);
+    for (const body of [message.html, message.text]) {
+      expect(body).toContain(INCOMPLETE_WEEK);
+      expect(body).toContain('Brookline, MA');
+      expect(body).toContain('City Council'); // what was found still goes out
+    }
+  });
+
+  it('says no matching updates were found when every check succeeded and nothing qualifies (SRS-408.5)', async () => {
+    const db = database({ updates: [] });
+    await processWeeklyDigests(db.client, at(1));
+    const message = JSON.parse(send.mock.calls[0][1].body);
+    expect(message.text).toContain(EMPTY_WEEK);
+    expect(message.text).not.toContain(INCOMPLETE_WEEK);
+    expect(db.handled()).toHaveLength(1);
+  });
+
+  it("keeps the digest open when the week's checks can't be read (SRS-408.6)", async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const db = database({ unchecked: 'unreadable' });
+    await processWeeklyDigests(db.client, at(1));
+    expect(send).not.toHaveBeenCalled();
+    expect(db.handled()).toHaveLength(0);
+    quiet.mockRestore();
   });
 
   it('sends nothing before 6:00 PM', async () => {
