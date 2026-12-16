@@ -14,12 +14,15 @@ export async function getPreferencesRow(supabase: SupabaseClient, userId: string
 }
 
 type EmailTarget = { kind: EmailTypeKey; alertId: number } | { kind: 'digest'; digestId: number };
-type ProviderResponse = 'Accepted' | 'Rejected' | undefined;
+type ProviderResponse = 'Accepted' | 'Rejected' | { retryAfter: string } | undefined;
 type Submit = (types: EmailTypeKey[], address: string, signal: AbortSignal) => Promise<ProviderResponse>;
 
 // Only an explicit response counts. A timeout cannot tell us whether the
 // provider received the request, so it must never open up an automatic retry.
 function submissionResult(response: ProviderResponse, now: Date) {
+  if (response && typeof response === 'object') {
+    return { status: 'Rejected', responded_at: now.toISOString(), retry_after: response.retryAfter };
+  }
   if (response === 'Accepted' || response === 'Rejected') {
     return { status: response, responded_at: now.toISOString() };
   }
@@ -48,15 +51,18 @@ export async function submitResidentEmail(
   userId: string,
   target: EmailTarget,
   submit: Submit,
-): Promise<void> {
+  testRecipient?: string,
+): Promise<'rate-limited' | 'outside-test' | void> {
   const row = await getPreferencesRow(supabase, userId);
   if (row === undefined) throw new Error('Could not check email preferences.');
   const types = allowedEmailTypes(row, target.kind, new Date());
-  if (!types.length) return;
+  if (!types.length && !testRecipient) return;
   const { data, error } = await supabase.auth.admin.getUserById(userId);
   if (error || !data.user) throw new Error('Could not check the email address.');
   const address = verifiedAddress(data.user);
-  if (!address) return;
+  // A local test must leave every other alert untouched, even after a preference change.
+  if (testRecipient && address?.toLowerCase() !== testRecipient) return 'outside-test';
+  if (!address || !types.length) return;
 
   const claim = await supabase.rpc('claim_email_submission', {
     p_user_id: userId,
@@ -72,4 +78,5 @@ export async function submitResidentEmail(
     .eq('submission_id', claim.data).eq('status', 'Submitted')
     .select('submission_id').single();
   if (saved.error) throw new Error('Could not record email submission result.');
+  if (response && typeof response === 'object') return 'rate-limited';
 }
