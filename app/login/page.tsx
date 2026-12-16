@@ -1,5 +1,7 @@
 'use client';
 
+import VerificationRequest from '../components/VerificationRequest';
+import { EMAIL_NOT_CONFIRMED } from '../../lib/authErrors';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -86,6 +88,8 @@ export default function LoginPage() {
           {message}
         </p>
       ) : null}
+
+      {message === EMAIL_NOT_CONFIRMED && <VerificationRequest key={email} email={email} />}
 
       <p className="mt-6 flex flex-wrap items-center gap-1 text-sm text-fg-muted">
         New to Civic Radar?{' '}

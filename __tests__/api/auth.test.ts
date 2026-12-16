@@ -37,7 +37,7 @@ describe('Auth API routes', () => {
     }));
 
     expect(response.status).toBe(201);
-    expect(await response.json()).toEqual({ user: { email: 'new@example.com' } });
+    expect(await response.json()).toEqual({ user: { email: 'new@example.com' }, verificationSent: false });
   });
 
   it('returns a 400 error for an existing user', async () => {

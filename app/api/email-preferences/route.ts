@@ -1,16 +1,18 @@
+import { verifiedAddress } from '../../../lib/emailVerification';
 import { recordActivity } from '../../../lib/activity';
 import {
   choicesFromRow,
-  deliveryStateFromRow,
+  effectiveDeliveryState,
+  readDeliveryChange,
   invalidTimeZoneMessage,
   nextDigestAt,
   parseDeliveryChoices,
   readTimeZone,
   rowFromChoices,
   timeZoneFromRow,
-  type DeliveryRow,
 } from '../../../lib/emailPreferences';
-import { ensureUserAccount, getAuthenticatedUser, getToken, type SupabaseClient } from '../../../lib/residentAuth';
+import { getPreferencesRow, type PreferencesRow } from '../../../lib/emailDelivery';
+import { ensureUserAccount, getAuthenticatedUser, getToken } from '../../../lib/residentAuth';
 
 // SRS-406.1: load and save the resident's delivery choice for each email type.
 // SRS-408.7: load and save the resident's digest time zone.
@@ -23,26 +25,18 @@ export const dynamic = 'force-dynamic';
 
 const LOAD_ERROR = 'Your email preferences could not be loaded. Please try again.';
 const SAVE_ERROR = 'Your email preferences could not be saved. Please try again.';
-const COLUMNS = 'upcoming_delivery, materials_delivery, records_delivery, digest_time_zone, delivery_state';
-
-type PreferencesRow = DeliveryRow & { digest_time_zone: string; delivery_state: string };
-
 // What the Preferences page gets back from both GET and PUT.
 function view(row: PreferencesRow | null) {
   const timeZone = timeZoneFromRow(row);
+  const now = new Date();
+  const deliveryState = effectiveDeliveryState(row, now);
   return {
     choices: choicesFromRow(row),
     timeZone,
-    nextDigestAt: nextDigestAt(timeZone, new Date()).toISOString(),
-    deliveryState: deliveryStateFromRow(row),
+    nextDigestAt: nextDigestAt(timeZone, now).toISOString(),
+    deliveryState,
+    ...(deliveryState === 'Paused' && row?.paused_until ? { pausedUntil: row.paused_until } : {}),
   };
-}
-
-// The resident's saved row, null when they have none yet, or undefined on a database error.
-async function getPreferencesRow(supabase: SupabaseClient, userId: string): Promise<PreferencesRow | null | undefined> {
-  const { data, error } = await supabase.from('email_preferences').select(COLUMNS).eq('user_id', userId);
-  if (error) return undefined;
-  return ((data ?? []) as PreferencesRow[])[0] ?? null;
 }
 
 export async function GET(request: Request) {
@@ -57,7 +51,7 @@ export async function GET(request: Request) {
   if (row === undefined) return Response.json({ error: LOAD_ERROR }, { status: 500 });
 
   // Opening the page saves nothing: a resident with no row sees the defaults.
-  return Response.json(view(row), { status: 200 });
+  return Response.json({ ...view(row), emailVerified: !!verifiedAddress(user) }, { status: 200 });
 }
 
 export async function PUT(request: Request) {
@@ -87,16 +81,18 @@ export async function PUT(request: Request) {
   const timeZone = readTimeZone(body);
   if (!timeZone.ok) return Response.json({ error: invalidTimeZoneMessage(timeZone.entered) }, { status: 400 });
 
+  const delivery = readDeliveryChange(body, new Date());
+  if (!delivery) return Response.json({ error: 'Choose Active, Off, or Paused with a future date and time.' }, { status: 400 });
+
   // email_preferences references user_accounts, which registration doesn't create.
   if (!(await ensureUserAccount(supabase!, user))) return Response.json({ error: SAVE_ERROR }, { status: 500 });
 
-  // Only the three choices, and the time zone when one was sent, are written. A
-  // first save creates the row (the delivery state, and the time zone when none
-  // was sent, take their table defaults); a later save leaves the rest as it is.
+  // Save the state and deadline together. Omitted settings retain their saved values.
   const { error: saveError } = await supabase!.from('email_preferences').upsert(
     {
       user_id: user.id,
       ...rowFromChoices(choices),
+      ...delivery,
       ...(timeZone.change ? { digest_time_zone: timeZone.change } : {}),
     },
     { onConflict: 'user_id' },
@@ -109,5 +105,5 @@ export async function PUT(request: Request) {
   const row = await getPreferencesRow(supabase!, user.id);
   if (!row) return Response.json({ error: SAVE_ERROR }, { status: 500 });
 
-  return Response.json(view(row), { status: 200 });
+  return Response.json({ ...view(row), emailVerified: !!verifiedAddress(user) }, { status: 200 });
 }
