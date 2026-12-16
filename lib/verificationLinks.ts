@@ -1,3 +1,4 @@
+import { emailConfig, sendEmail } from './resend';
 import { createHash, randomBytes } from 'node:crypto';
 import { verificationEmail } from './emailVerification';
 import type { SupabaseClient } from './residentAuth';
@@ -7,15 +8,11 @@ function hash(token: string) {
 }
 
 export async function requestVerification(db: SupabaseClient, address: string, residentId: string | null) {
-  const key = process.env.RESEND_API_KEY;
-  const from = process.env.EMAIL_FROM;
-  const origin = process.env.APP_URL || process.env.RENDER_EXTERNAL_URL ||
-    (process.env.NODE_ENV === 'development' ? 'http://localhost:3000' : undefined);
-  if (!key || !from || !origin) return false;
+  const config = emailConfig();
+  if (!config) return false;
 
   try {
-    const link = new URL('/verify-email', origin);
-    if (link.protocol !== 'https:' && link.hostname !== 'localhost') return false;
+    const link = new URL('/verify-email', config.origin);
     const token = randomBytes(32).toString('hex');
     const { data: to, error } = await db.rpc('issue_email_verification', {
       address, digest_hex: hash(token), resident_id: residentId,
@@ -23,12 +20,7 @@ export async function requestVerification(db: SupabaseClient, address: string, r
     if (error) return false;
     if (!to) return true; // Unknown, already verified, or within the resend cooldown.
     link.hash = token; // Keep the token out of server access logs.
-    const response = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from, to, ...verificationEmail(link.href) }),
-      signal: AbortSignal.timeout(8000),
-    });
+    const response = await sendEmail(config, to, verificationEmail(link.href), AbortSignal.timeout(8000));
     return response.ok;
   } catch {
     return false;
