@@ -1,3 +1,4 @@
+import { verifiedAddress } from './emailVerification';
 import { allowedEmailTypes, type DeliveryRow, type DeliverySettings, type EmailTypeKey } from './emailPreferences';
 import type { SupabaseClient } from './residentAuth';
 
@@ -18,10 +19,14 @@ export async function submitResidentEmail(
   supabase: SupabaseClient,
   userId: string,
   kind: EmailTypeKey | 'digest',
-  submit: (types: EmailTypeKey[]) => Promise<void>,
+  submit: (types: EmailTypeKey[], address: string) => Promise<void>,
 ): Promise<void> {
   const row = await getPreferencesRow(supabase, userId);
   if (row === undefined) throw new Error('Could not check email preferences.');
   const types = allowedEmailTypes(row, kind, new Date());
-  if (types.length) await submit(types);
+  if (!types.length) return;
+  const { data, error } = await supabase.auth.admin.getUserById(userId);
+  if (error || !data.user) throw new Error('Could not check the email address.');
+  const address = verifiedAddress(data.user);
+  if (address) await submit(types, address);
 }

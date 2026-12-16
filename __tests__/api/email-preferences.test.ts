@@ -59,6 +59,9 @@ vi.mock('../../lib/supabase', () => {
   return {
     getSupabaseClient: vi.fn(() => ({
       auth: {
+        admin: { getUserById: async () => ({ data: { user: {
+          email: 'resident@example.com', app_metadata: { verified_email: 'resident@example.com' },
+        } } }) },
         getUser: vi.fn(async (token: string) => {
           if (token === 'valid-token') return { data: { user: { id: 'user-123', email: 'resident@example.com' } }, error: null };
           return { data: { user: null }, error: { message: 'Invalid token' } };
@@ -124,17 +127,18 @@ describe('Email choice per type (SRS-406.1)', () => {
 
     const saved = await PUT(req('PUT', chosen));
     expect(saved.status).toBe(200);
-    expect(await saved.json()).toEqual({ choices: chosen, timeZone: 'America/New_York', nextDigestAt: NEXT_SUNDAY_6PM_EASTERN, deliveryState: 'Active' });
+    expect(await saved.json()).toEqual({ emailVerified: false, choices: chosen, timeZone: 'America/New_York', nextDigestAt: NEXT_SUNDAY_6PM_EASTERN, deliveryState: 'Active' });
 
     const reopened = await GET(req('GET'));
     expect(reopened.status).toBe(200);
-    expect(await reopened.json()).toEqual({ choices: chosen, timeZone: 'America/New_York', nextDigestAt: NEXT_SUNDAY_6PM_EASTERN, deliveryState: 'Active' });
+    expect(await reopened.json()).toEqual({ emailVerified: false, choices: chosen, timeZone: 'America/New_York', nextDigestAt: NEXT_SUNDAY_6PM_EASTERN, deliveryState: 'Active' });
   });
 
   it('shows Weekly digest for every type before the resident has saved, without saving anything', async () => {
     const response = await GET(req('GET'));
 
     expect(await response.json()).toEqual({
+      emailVerified: false,
       choices: { upcoming: 'Weekly digest', materials: 'Weekly digest', records: 'Weekly digest' },
       timeZone: 'America/New_York', // SRS-408.7: the table default
       nextDigestAt: NEXT_SUNDAY_6PM_EASTERN, // SRS-408.8
@@ -445,6 +449,14 @@ describe('Digest schedule display (SRS-408.9)', () => {
       .toContain('Delivery Off · No emails are sent');
   });
 
+  it('says Active emails start only after verification, and not to verified residents (SRS-407.6)', () => {
+    const schedule = { timeZone: 'America/New_York', nextDigestAt: NEXT_SUNDAY_6PM_EASTERN, deliveryState: 'Active' as const };
+    const drawn = (emailVerified: boolean) =>
+      renderToStaticMarkup(React.createElement(DigestScheduleSummary, { schedule, emailVerified })).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    expect(drawn(false)).toContain('Delivery Active · Emails start once your email is verified');
+    expect(drawn(true)).toContain('Delivery Active · Emails go out as chosen above');
+  });
+
   it('gives the UTC offset of the digest\'s own date, so a summer digest shows daylight time', () => {
     expect(describeNextDigest('America/New_York', '2026-12-20T23:00:00Z')).toEqual({
       when: 'Sunday, December 20, 2026, 6:00 PM', offset: 'UTC-05:00',
@@ -525,9 +537,9 @@ describe('Email submission (SRS-407.1–3)', () => {
     await send('materials');
     expect(submit).not.toHaveBeenCalled();
     await send('digest');
-    expect(submit).toHaveBeenCalledWith(['upcoming', 'materials']);
+    expect(submit).toHaveBeenCalledWith(['upcoming', 'materials'], 'resident@example.com');
     await send('records');
-    expect(submit).toHaveBeenLastCalledWith(['records']);
+    expect(submit).toHaveBeenLastCalledWith(['records'], 'resident@example.com');
   });
 
   it('does not send when the preference lookup fails', async () => {

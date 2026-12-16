@@ -1,3 +1,4 @@
+import { verifiedAddress } from '../../../lib/emailVerification';
 import { recordActivity } from '../../../lib/activity';
 import {
   choicesFromRow,
@@ -50,7 +51,7 @@ export async function GET(request: Request) {
   if (row === undefined) return Response.json({ error: LOAD_ERROR }, { status: 500 });
 
   // Opening the page saves nothing: a resident with no row sees the defaults.
-  return Response.json(view(row), { status: 200 });
+  return Response.json({ ...view(row), emailVerified: !!verifiedAddress(user) }, { status: 200 });
 }
 
 export async function PUT(request: Request) {
@@ -104,5 +105,5 @@ export async function PUT(request: Request) {
   const row = await getPreferencesRow(supabase!, user.id);
   if (!row) return Response.json({ error: SAVE_ERROR }, { status: 500 });
 
-  return Response.json(view(row), { status: 200 });
+  return Response.json({ ...view(row), emailVerified: !!verifiedAddress(user) }, { status: 200 });
 }

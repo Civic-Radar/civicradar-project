@@ -7,6 +7,7 @@
 // email types and saves them. lib/emailPreferences.ts holds the types, the
 // choices, and the defaults; this component only loads, draws, and saves.
 
+import VerificationRequest from '../../components/VerificationRequest';
 import { Mail } from 'lucide-react';
 import { alertClasses } from '../../components/ui/Alert';
 import { buttonClasses } from '../../components/ui/Button';
@@ -40,6 +41,7 @@ const CHOICE_HINTS: Record<DeliveryChoice, string> = {
 // What the card edits and saves, plus the saved schedule (SRS-408.9), which
 // changes only when a save comes back, not while the resident types.
 type EmailForm = {
+  emailVerified: boolean;
   choices: DeliveryChoices;
   timeZone: string;
   schedule: Schedule;
@@ -61,8 +63,12 @@ const STATE_HINTS: Record<Schedule['deliveryState'], string> = {
 };
 
 /** SRS-408.9: the saved digest schedule. Kept free of hooks so tests can draw it. */
-export function DigestScheduleSummary({ schedule }: { schedule: Schedule }) {
+export function DigestScheduleSummary({ schedule, emailVerified = true }: { schedule: Schedule; emailVerified?: boolean }) {
   const next = describeNextDigest(schedule.timeZone, schedule.nextDigestAt);
+  // SRS-407.6: Active sends nothing until the current address is verified.
+  const hint = schedule.deliveryState === 'Active' && !emailVerified
+    ? 'Emails start once your email is verified'
+    : STATE_HINTS[schedule.deliveryState];
   return (
     <section aria-labelledby="digest-schedule-heading" className="mb-7 rounded-md border border-line bg-accent-wash/30 p-4">
       <h3 id="digest-schedule-heading" className="mb-3 text-sm font-semibold text-fg">
@@ -77,7 +83,7 @@ export function DigestScheduleSummary({ schedule }: { schedule: Schedule }) {
         </dd>
         <dt className="text-fg-muted">Delivery</dt>
         <dd className="font-medium text-fg">
-          {schedule.deliveryState} <span className="font-normal text-fg-muted">· {STATE_HINTS[schedule.deliveryState]}</span>
+          {schedule.deliveryState} <span className="font-normal text-fg-muted">· {hint}</span>
         </dd>
       </dl>
     </section>
@@ -167,6 +173,7 @@ export default function EmailPreferences() {
         typeof data.nextDigestAt === 'string' ? { timeZone, nextDigestAt: data.nextDigestAt, deliveryState } : null;
       const pause = typeof data.pausedUntil === 'string' ? new Date(data.pausedUntil) : null;
       return schedule ? {
+        emailVerified: data.emailVerified === true,
         choices: data.choices as DeliveryChoices, timeZone, schedule, deliveryState,
         pauseLocal: pause && Number.isFinite(pause.getTime()) ? localMinute(pause) : '',
         deliveryEdited: false,
@@ -227,6 +234,13 @@ export default function EmailPreferences() {
           Email
           <Mail aria-hidden="true" className="ml-auto h-5 w-5" />
         </legend>
+        {!values.emailVerified && form.token && (
+          <div className={alertClasses('info', 'mb-5')}>
+            <p className="font-semibold">Confirm your email to get alerts and digests by email</p>
+            <p className="mt-1">We’ll send you a link. Tap it and you’re done. Alerts inside Civic Radar keep working either way.</p>
+            <VerificationRequest token={form.token} />
+          </div>
+        )}
         <p className="mb-5 text-sm text-fg-muted">Choose how each kind of update reaches your inbox.</p>
 
         <fieldset className="mb-7 min-w-0">
@@ -269,7 +283,7 @@ export default function EmailPreferences() {
         </fieldset>
         <EmailChoiceFields choices={values.choices} onChange={choose} />
         <TimeZoneField value={values.timeZone} onChange={setTimeZone} />
-        <DigestScheduleSummary schedule={values.schedule} />
+        <DigestScheduleSummary schedule={values.schedule} emailVerified={values.emailVerified} />
 
         <button type="submit" className={buttonClasses()}>
           {saving ? 'Saving…' : 'Save'}

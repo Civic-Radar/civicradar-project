@@ -1,5 +1,6 @@
+import { needsSignupVerification } from '../../../../lib/emailVerification';
 import { getSupabaseClient } from '../../../../lib/supabase';
-import { loginErrorMessage, unexpectedErrorMessage } from '../../../../lib/authErrors';
+import { EMAIL_NOT_CONFIRMED, loginErrorMessage, unexpectedErrorMessage } from '../../../../lib/authErrors';
 import { SUSPENDED_ERROR, getUserAccountStatus } from '../../../../lib/accountStatus';
 import { recordActivity } from '../../../../lib/activity';
 
@@ -22,6 +23,10 @@ export async function POST(request: Request) {
 
     if (error) {
       return Response.json({ error: loginErrorMessage(error) }, { status: 401 });
+    }
+
+    if (data.user && needsSignupVerification(data.user)) {
+      return Response.json({ error: EMAIL_NOT_CONFIRMED }, { status: 401 });
     }
 
     // After signInWithPassword this client sends its database requests as the signed-in
