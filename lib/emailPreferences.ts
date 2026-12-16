@@ -3,6 +3,8 @@
 // route reads and writes email_preferences, and this file decides what a choice
 // is, what a request may contain, and what a resident with no saved row sees.
 
+import { offsetAt, wallClock } from './timeZone';
+
 export const DELIVERY_CHOICES = ['Individual', 'Weekly digest', 'Both'] as const;
 export type DeliveryChoice = (typeof DELIVERY_CHOICES)[number];
 
@@ -132,40 +134,8 @@ export function invalidTimeZoneMessage(entered: string): string {
 // no row yet). The weekly digest goes out Sunday at 6:00 PM in that zone.
 // ---------------------------------------------------------------------------
 
-const DIGEST_WEEKDAY = 'Sun';
+const DIGEST_WEEKDAY = 0; // Sunday
 const DIGEST_HOUR = 18; // 6:00 PM
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-/** The wall-clock date and time in `timeZone` at `instant`. */
-function wallClock(timeZone: string, instant: number) {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    hourCycle: 'h23',
-    weekday: 'short',
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: 'numeric',
-    second: 'numeric',
-  }).formatToParts(new Date(instant));
-  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? '';
-  return {
-    weekday: WEEKDAYS.indexOf(get('weekday')),
-    year: Number(get('year')),
-    month: Number(get('month')),
-    day: Number(get('day')),
-    hour: Number(get('hour')),
-    minute: Number(get('minute')),
-    second: Number(get('second')),
-  };
-}
-
-/** How far `timeZone` is ahead of UTC at `instant`, in milliseconds. */
-function offsetAt(timeZone: string, instant: number): number {
-  const w = wallClock(timeZone, instant);
-  return Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute, w.second) - Math.floor(instant / 1000) * 1000;
-}
 
 /**
  * When the next weekly digest goes out: the first Sunday 6:00 PM in `timeZone`
@@ -174,7 +144,7 @@ function offsetAt(timeZone: string, instant: number): number {
  */
 export function nextDigestAt(timeZone: string, now: Date): Date {
   const local = wallClock(timeZone, now.getTime());
-  let days = (WEEKDAYS.indexOf(DIGEST_WEEKDAY) - local.weekday + 7) % 7;
+  let days = (DIGEST_WEEKDAY - local.weekday + 7) % 7;
   const pastSixToday = local.hour * 3600 + local.minute * 60 + local.second >= DIGEST_HOUR * 3600;
   if (days === 0 && pastSixToday) days = 7;
 
