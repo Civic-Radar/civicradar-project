@@ -1,10 +1,16 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { DEFAULT_MAX_FILE_MB } from '../retrieval/maxFileSize';
 import { DOCUMENTS_BUCKET } from '../retrieval/storeDocumentFile';
 
 // The Messages API limits a request to 32 MB, and base64 adds a third, so a
 // raw file can be about 24 MB. 20 MiB leaves room for the prompt and JSON.
 // Pages are not counted: the API rejects a PDF over its page limit itself.
+// A larger file is split into parts of at most this size (SRS-204.6).
 export const MAX_PDF_BYTES = 20 * 1024 * 1024;
+
+// The largest stored file the summarizer reads: the document size limit
+// retrieval keeps files under (SRS-208.2).
+export const MAX_STORED_PDF_BYTES = DEFAULT_MAX_FILE_MB * 1024 * 1024;
 
 const PDF_HEADER = '%PDF-';
 
@@ -95,7 +101,7 @@ export async function readStoredPdf(
   if (!hasPdfHeader(pdfBytes)) {
     return { ok: false, reason: 'not_pdf', detail: 'header' };
   }
-  if (pdfBytes.length > MAX_PDF_BYTES) {
+  if (pdfBytes.length > MAX_STORED_PDF_BYTES) {
     return { ok: false, reason: 'too_large', sizeBytes: pdfBytes.length };
   }
 
