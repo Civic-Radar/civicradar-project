@@ -1243,6 +1243,10 @@ create table meeting_updates (
 --          that ended after the meeting was first retrieved. Material found in
 --          a meeting's first retrieval just joins the baseline (SRS-404.10).
 --          Agenda items already removed at the source are not announced.
+--          Recordings are announced only once an earlier successful check of
+--          the town read them: the first read is the town's recording baseline,
+--          so turning recordings on for a town announces none of the recordings
+--          it already had (SRS-220.10, SRS-404.10).
 --          Upcoming meetings (SRS-402.1): add_upcoming_alerts runs for every
 --          meeting of the town, so a meeting that became relevant since the
 --          last check (a new meeting, or a new follow) gets its alert now.
@@ -1261,6 +1265,7 @@ DECLARE
   m RECORD;
   v_update_id BIGINT;
   v_schedule_updates BIGINT[] := '{}'; -- updates to alert as changes (SRS-402.3)
+  v_recordings_read_before BOOLEAN;
 BEGIN
   SELECT c.town_id INTO v_town_id
   FROM source_checks c
@@ -1280,6 +1285,23 @@ BEGIN
   -- one saved, so nothing is announced twice. Released when the transaction
   -- ends.
   PERFORM pg_advisory_xact_lock(hashtext('process_successful_check'), v_town_id);
+
+  -- Whether an earlier successful check of the town read its recordings. Until
+  -- one has, the recordings saved now are the town's baseline and stay quiet.
+  v_recordings_read_before := EXISTS (
+    SELECT 1
+    FROM source_checks c
+    JOIN source_check_collections rc ON rc.check_id = c.check_id
+    WHERE c.town_id = v_town_id
+      AND c.check_id <> p_check_id
+      AND c.ended_at IS NOT NULL
+      AND rc.collection = 'Recordings'
+      AND rc.result = 'Complete'
+      AND NOT EXISTS (
+        SELECT 1 FROM source_check_collections cc
+        WHERE cc.check_id = c.check_id AND cc.result = 'Failed'
+      )
+  );
 
   INSERT INTO meeting_baselines (meeting_id, start_at, location, online_link, is_canceled)
   SELECT meeting_id, start_at, location, online_link, is_canceled
@@ -1380,7 +1402,7 @@ BEGIN
     SELECT r.meeting_id, 'Recording published', r.recording_url, NULL, NULL, r.recording_id
     FROM meeting_recordings r
     JOIN checked_before cb ON cb.meeting_id = r.meeting_id
-    WHERE r.baselined_at IS NULL
+    WHERE r.baselined_at IS NULL AND v_recordings_read_before
     ON CONFLICT DO NOTHING
     RETURNING update_id, meeting_id
   ),

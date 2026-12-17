@@ -74,6 +74,9 @@ BEGIN
 
   INSERT INTO source_checks (town_id, started_at, ended_at, changes_found)
     VALUES (test_town, '2026-11-01 09:59+00', '2026-11-01 10:05+00', true) RETURNING check_id INTO c;
+  -- The town's recordings were read in this first check (SRS-220.10): later
+  -- recordings are announced, but none existed yet.
+  INSERT INTO source_check_collections (check_id, collection, result) VALUES (c, 'Recordings', 'Complete');
   PERFORM process_successful_check(c);
 
   -- 1. The first retrieval is quiet: no updates and no alerts for the existing
