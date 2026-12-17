@@ -31,17 +31,3 @@ export function individualEmail(row: PendingEmail, origin: string) {
     text: `${title}\n\n${description}\n\nView meeting: ${link}\n\n${hint}\n${preferences}`,
   };
 }
-
-// A server failure or missing receipt does not prove rejection.
-export function providerResult(status: number, id: unknown, retryAfter: string | null, now: number) {
-  if (status === 429) {
-    // Retry-After permits seconds or an HTTP date. Back off a minute when absent.
-    const value = retryAfter?.trim() ?? '';
-    const deadline = /^\d+$/.test(value) ? now + Number(value) * 1000 : Date.parse(value);
-    const valid = deadline > now && Number.isFinite(new Date(deadline).getTime());
-    return { retryAfter: new Date(valid ? deadline : now + 60_000).toISOString() };
-  }
-  if (status >= 200 && status < 300 && typeof id === 'string' && id.trim()) return 'Accepted';
-  if (status >= 400 && status < 500 && status !== 408) return 'Rejected';
-  return undefined;
-}

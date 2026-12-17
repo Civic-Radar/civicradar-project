@@ -3,10 +3,9 @@
 // checks (buildDigest); this file only shows it.
 // The one combined digest email for a resident's week, from buildDigest's
 // result. Pure: it only turns the digest into a subject, HTML and plain text.
-// The card matches lib/emailTemplate.ts, so the digest looks like the other
-// Civic Radar emails.
+// It sits in emailShell, so the digest looks like the other Civic Radar emails.
 
-import { escapeHtml } from './emailTemplate';
+import { emailShell, escapeHtml } from './emailTemplate';
 import type { Digest, DigestItem } from './weeklyDigest';
 
 export type DigestEmailContext = { scheduledFor: Date; timeZone: string; origin: string };
@@ -82,34 +81,20 @@ export function digestEmail(digest: Digest, context: DigestEmailContext) {
           : '',
       ].join('');
 
-  const html = `<!doctype html>
-<html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<style>
-@media (prefers-color-scheme: dark) {
-  body, .surface { background:#101814 !important }
-  .card { background:#18231d !important; border-color:#2d3e34 !important; color:#e8efe6 !important }
-  .brand { color:#d9e9af !important }
-  .note { color:#aab8ad !important; border-color:#2d3e34 !important }
-  .link, .topic { color:#d9e9af !important }
+  const html = emailShell({
+    maxWidth: 560,
+    lineHeight: 1.55,
+    darkStyles: `  .link, .topic { color:#d9e9af !important }
   .muted { color:#aab8ad !important }
   .notice { background:#2b2716 !important; border-color:#5b4f2c !important }
-}
-</style></head>
-<body style="margin:0;background:#f7f8f4">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="surface" style="background:#f7f8f4">
-<tr><td align="center" style="padding:32px 14px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="card"
- style="max-width:560px;background:#fff;border:1px solid #e3e7de;border-radius:16px;color:#253c30;font:16px/1.55 'DM Sans',Arial,sans-serif">
-<tr><td style="padding:32px 7%">
-  <div class="brand" style="font:25px 'DM Serif Display',Georgia,serif;letter-spacing:-1px;color:#2e533b">Civic Radar</div>
-  <h1 style="margin:28px 0 4px;font:normal 30px/1.15 'DM Serif Display',Georgia,serif;letter-spacing:-1px">${DIGEST_TITLE}</h1>
+`,
+    body: `  <h1 style="margin:28px 0 4px;font:normal 30px/1.15 'DM Serif Display',Georgia,serif;letter-spacing:-1px">${DIGEST_TITLE}</h1>
   <div class="muted" style="${MUTED}">${escapeHtml(date)}</div>
   ${notice}
-  ${sections}
-  <p class="note" style="margin:24px 0 0;border-top:1px solid #cdd5c9;padding-top:20px;${MUTED}">${escapeHtml(note)}<br>
-  <a style="color:inherit" href="${escapeHtml(preferences)}">Change email preferences</a></p>
-</td></tr></table></td></tr></table></body></html>`;
+  ${sections}`,
+    footer: `${escapeHtml(note)}<br>
+  <a style="color:inherit" href="${escapeHtml(preferences)}">Change email preferences</a>`,
+  });
 
   const textSections = [
     ...(digest.incomplete ? [`${digest.incomplete.label}\n${towns}`] : []),
