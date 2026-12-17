@@ -442,6 +442,12 @@ Traces to: UR-204
 
 Traces to: UR-204
 
+**SRS-204.6, MS, Large document summary.** The system shall generate a summary of a document whose stored PDF is larger than 20 MB by giving the AI service a link to the stored PDF that expires within 15 minutes, instead of sending the file itself.
+
+**Acceptance Criteria:** Given document X's stored PDF is 45 MB and has 200 pages, When summary generation for document X runs, Then document X's summary status becomes Complete and its summary has at most 150 words.
+
+Traces to: UR-204
+
 ## **UR-205 — Summary Placement**
 
 **UR-205, MS — Summary Placement.** As a user, I want a document's summary displayed directly below its PDF, so that I can reference both without navigating elsewhere.
@@ -559,6 +565,18 @@ Traces to: UR-210
 **SRS-210.3, MS, Failed badge in list.** The system shall display a "Summary failed" badge on the list entry of each document whose summary status is Failed when the Documents page loads.
 
 **Acceptance Criteria:** Given document X has summary status Failed, When the Documents page loads, Then document X's entry shows a "Summary failed" badge and no "Summary pending" badge.
+
+Traces to: UR-210
+
+**SRS-210.4, MS, Failure reason recording.** The system shall record a failure reason with each failed summary attempt, chosen from: File too large, File missing, Not a PDF, File unreadable, Out of AI credits, AI rate limit, AI service error, Summary too long, Summary cut off, Summary refused, Empty summary and Timed out.
+
+**Acceptance Criteria:** Given the stored PDF of document X is larger than the summary file size limit, When a summary attempt for document X fails, Then that attempt's failure reason is "File too large".
+
+Traces to: UR-210
+
+**SRS-210.5, MS, Out of credits reason.** The system shall record "Out of AI credits" as the failure reason of a summary attempt when the AI service rejects the request because the account's credit balance is too low.
+
+**Acceptance Criteria:** Given the AI service answers a summary request for document X with a credit balance error, When the attempt fails, Then that attempt's failure reason is "Out of AI credits".
 
 Traces to: UR-210
 
@@ -707,6 +725,18 @@ Traces to: UR-217
 **SRS-217.4, MS, Admin-only access.** The system shall deny access to the summarization progress page when an account without the system administrator role requests it.
 
 **Acceptance Criteria:** Given a signed-in resident account, When that user navigates to the progress page's address, Then an access-denied message is shown and no counts are displayed.
+
+Traces to: UR-217
+
+**SRS-217.5, MS, Failure reason display.** The system shall display the failure reason of the last summary attempt next to each document with summary status Failed when a system administrator opens the summarization progress page.
+
+**Acceptance Criteria:** Given document X has summary status Failed and its last summary attempt failed with reason "File too large", When a system administrator opens the progress page, Then "File too large" is displayed next to document X.
+
+Traces to: UR-217
+
+**SRS-217.6, MS, Unrecorded failure reason.** The system shall display "Reason not recorded" next to a document with summary status Failed whose last summary attempt has no recorded failure reason when a system administrator opens the summarization progress page.
+
+**Acceptance Criteria:** Given document X has summary status Failed and its last summary attempt has no failure reason, When a system administrator opens the progress page, Then "Reason not recorded" is displayed next to document X.
 
 Traces to: UR-217
 
@@ -2032,20 +2062,20 @@ Every UR is expanded into at least one SRS requirement. Counts are in parenthese
 | UR-201 | Document List View | MS | SRS-201.1 to SRS-201.4 (4) | SRS-NFR-5 |
 | UR-202 | Document Identification | MS | SRS-202.1 to SRS-202.5 (5) | — |
 | UR-203 | Open Document PDF | MS | SRS-203.1 to SRS-203.4 (4) | SRS-NFR-6 |
-| UR-204 | View Document Summary | MS | SRS-204.1 to SRS-204.5 (5) | SRS-NFR-7 |
+| UR-204 | View Document Summary | MS | SRS-204.1 to SRS-204.6 (6) | SRS-NFR-7 |
 | UR-205 | Summary Placement | MS | SRS-205.1 (1) | — |
 | UR-206 | Pending Summary Indicator | MS | SRS-206.1 to SRS-206.2 (2) | SRS-NFR-8 |
 | UR-207 | Summary Source Link | MS | SRS-207.1 to SRS-207.4 (3) | — |
 | UR-208 | Automatic Document Updates | MS | SRS-208.1 to SRS-208.4 (4) | SRS-NFR-9 |
 | UR-209 | Document Sort Order | MS | SRS-209.1 to SRS-209.3 (3) | — |
-| UR-210 | Failed Summary Notification | MS | SRS-210.1 to SRS-210.3 (3) | — |
+| UR-210 | Failed Summary Notification | MS | SRS-210.1 to SRS-210.5 (5) | — |
 | UR-211 | PDF Access Without Summary | MS | SRS-211.1 (1) | — |
 | UR-212 | Document Town Tag | MS | SRS-212.1 to SRS-212.2 (2) | SRS-NFR-10 |
 | UR-213 | Multi-Town Document List | MS | SRS-213.1 to SRS-213.4 (4) | — |
 | UR-214 | Download Original PDF | MS | SRS-214.1 to SRS-214.3 (3) | SRS-NFR-11 |
 | UR-215 | Retrieval Timestamp | MS | SRS-215.1 to SRS-215.2 (2) | — |
 | UR-216 | Search by Title | MS | SRS-216.1 to SRS-216.4 (4) | SRS-NFR-12 |
-| UR-217 | Summarization Progress | MS | SRS-217.1 to SRS-217.4 (4) | SRS-NFR-13 |
+| UR-217 | Summarization Progress | MS | SRS-217.1 to SRS-217.6 (6) | SRS-NFR-13 |
 | UR-218 | PDF Load Failure Message | MS | SRS-218.1 to SRS-218.2 (2) | — |
 | UR-219 | Total Document Count | MS | SRS-219.1 to SRS-219.2 (2) | — |
 | UR-220 | Retrieve Meetings | MS | SRS-220.1 to SRS-220.11 (11) | — |

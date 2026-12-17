@@ -23,7 +23,11 @@ import { radarReason, type MatchingMeeting } from '../../../../lib/radarReason';
 import { HIGHLIGHT_PARAM, matchRanges, searchTerms } from '../../../../lib/search';
 import { useIsAdministrator } from '../../../admin/retrieval/useIsAdministrator';
 import FollowMeetingButton from './FollowMeetingButton';
-import { useMeetingDetails, type AgendaItem, type MeetingDetails, type MeetingDocument } from './useMeetingDetails';
+import MeetingRecordings from './MeetingRecordings';
+import MeetingDiscussion from './MeetingDiscussion';
+import { useMeetingDetails, type AgendaItem, type MeetingDetails, type MeetingDocument, type MeetingRecording } from './useMeetingDetails';
+import { topicClass } from '../../../../lib/topicColors';
+import { HolidayNote } from '../../../components/Holidays';
 
 // SRS-502.3: a detail the source omits is marked as not provided.
 const NOT_PROVIDED = 'Not provided by the source';
@@ -266,7 +270,7 @@ function RadarPanel({ meeting, followedTownIds, matchingMeetings }: {
           <ul className="mt-3 space-y-4">
             {reason.topics.map((tag) => (
               <li key={tag.topic}>
-                <span className="rounded-md bg-accent-wash px-2 py-1 text-xs font-medium text-accent-strong">{tag.topic}</span>
+                <span className={`rounded-md px-2 py-1 text-xs font-medium ${topicClass(tag.topic)}`}>{tag.topic}</span>
                 <blockquote className="mt-2 border-l-2 border-line pl-3 text-sm leading-relaxed text-fg-muted">{tag.evidence_text}</blockquote>
               </li>
             ))}
@@ -320,6 +324,7 @@ export default function MeetingDetailsPage({ params }: { params: { id: string } 
             meeting={state.meeting}
             documents={state.documents}
             agendaItems={state.agendaItems ?? []}
+            recordings={state.recordings ?? []}
             followedTownIds={state.followedTownIds}
             matchingMeetings={state.matchingMeetings ?? null}
           />
@@ -329,10 +334,11 @@ export default function MeetingDetailsPage({ params }: { params: { id: string } 
   );
 }
 
-function MeetingOverview({ meeting, documents, agendaItems, followedTownIds, matchingMeetings }: {
+function MeetingOverview({ meeting, documents, agendaItems, recordings, followedTownIds, matchingMeetings }: {
   meeting: MeetingDetails;
   documents: MeetingDocument[];
   agendaItems: AgendaItem[];
+  recordings: MeetingRecording[];
   followedTownIds: number[] | null;
   matchingMeetings: MatchingMeeting[] | null;
 }) {
@@ -378,6 +384,9 @@ function MeetingOverview({ meeting, documents, agendaItems, followedTownIds, mat
         </div>
       </header>
 
+      {/* Holiday reminders: this meeting falls on a state holiday. */}
+      <HolidayNote startAt={meeting.start_at} timeZone={meeting.meeting_time_zone} />
+
       <div className="mt-8 flex flex-col gap-8 lg:flex-row lg:items-start">
         <div className="min-w-0 flex-1">
           {/* A label/value list so each cell stacks at phone width. */}
@@ -422,7 +431,7 @@ function MeetingOverview({ meeting, documents, agendaItems, followedTownIds, mat
                     )}
                   </SmallDetail>
                 ) : null}
-                {/* Agenda items for towns that provide them are listed below (SRS-502.6); recordings are SRS-502.7. */}
+                {/* Agenda items and recordings for towns that provide them are listed below (SRS-502.6, SRS-502.7). */}
                 {!meeting.provides_agenda_items ? (
                   <SmallDetail label="Agenda items"><span className={styles.missing}>{NOT_AVAILABLE}</span></SmallDetail>
                 ) : null}
@@ -457,6 +466,8 @@ function MeetingOverview({ meeting, documents, agendaItems, followedTownIds, mat
             </section>
           ) : null}
 
+          {meeting.provides_recordings ? <MeetingRecordings recordings={recordings} /> : null}
+
           <div className="mt-10 flex flex-wrap items-end justify-between gap-2">
             <div>
               <p className={EYEBROW}>Published materials</p>
@@ -469,6 +480,9 @@ function MeetingOverview({ meeting, documents, agendaItems, followedTownIds, mat
           <div className="mt-4">
             <DocumentList documents={documents} />
           </div>
+
+          {/* Team add-on: residents' discussion of this meeting. */}
+          <MeetingDiscussion meetingId={meeting.meeting_id} />
         </div>
 
         <div className="lg:w-80 lg:shrink-0">

@@ -20,17 +20,20 @@ const db = vi.hoisted(() => ({
 // like the database, so the route gets the documents newest retrieved first.
 vi.mock('../../lib/supabase', () => {
   function from(table: string) {
-    const source: Row[] = ({ user_followed_towns: db.follows, documents: db.documents, towns: db.towns, meetings: db.meetings } as Record<string, Row[]>)[table];
+    const source: Row[] = ({ effective_followed_towns: db.follows, documents: db.documents, towns: db.towns, meetings: db.meetings } as Record<string, Row[]>)[table];
     if (!source) throw new Error(`No table ${table}`);
     let columns: string[] = [];
     const filters: ((row: Row) => boolean)[] = [];
     const orders: { column: string; ascending: boolean }[] = [];
+    let rangeFrom = 0;
+    let rangeTo = Infinity;
     const builder = {
       select(list: string) { columns = list.split(',').map((name) => name.trim()); return builder; },
       eq(column: string, value: unknown) { filters.push((row) => row[column] === value); return builder; },
       in(column: string, values: unknown[]) { filters.push((row) => values.includes(row[column])); return builder; },
       is(column: string, value: unknown) { filters.push((row) => (row[column] ?? null) === value); return builder; },
       order(column: string, options?: { ascending?: boolean }) { orders.push({ column, ascending: options?.ascending ?? true }); return builder; },
+      range(from: number, to: number) { rangeFrom = from; rangeTo = to; return builder; },
       then(resolve: (value: { data: Row[]; error: null }) => unknown) {
         const rows = source.filter((row) => filters.every((keep) => keep(row)));
         rows.sort((a, b) => {
@@ -42,7 +45,7 @@ vi.mock('../../lib/supabase', () => {
           return 0;
         });
         return Promise.resolve({
-          data: rows.map((row) => Object.fromEntries(columns.map((column) => [column, row[column] ?? null]))),
+          data: rows.slice(rangeFrom, rangeTo + 1).map((row) => Object.fromEntries(columns.map((column) => [column, row[column] ?? null]))),
           error: null,
         }).then(resolve);
       },
@@ -92,7 +95,7 @@ function entry(id: number, townName: string, meetingDay: string): DocumentListEn
   return {
     document_id: id, title: `Document ${id}`, town_id: townName === 'Town A' ? 1 : 2, meeting_id: 100 + id,
     retrieved_at: '2026-09-01T12:00:00+00:00', summary_status: 'Complete', document_type: 'Agenda', town_name: townName,
-    meeting_start_at: `2026-${meetingDay}T22:00:00+00:00`, meeting_time_zone: 'America/New_York',
+    meeting_start_at: `2026-${meetingDay}T22:00:00+00:00`, meeting_time_zone: 'America/New_York', body_name: null,
   };
 }
 

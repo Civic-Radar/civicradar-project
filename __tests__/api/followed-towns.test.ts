@@ -135,8 +135,8 @@ describe('GET /api/followed-towns', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       towns: [
-        { town_id: 2, name: 'Brookline', followed: false },
-        { town_id: 1, name: 'Salem', followed: true },
+        { town_id: 2, name: 'Brookline', followed: false, shared: false },
+        { town_id: 1, name: 'Salem', followed: true, shared: false },
       ],
     });
     expect(callsTo('towns', 'is')[0].args).toEqual(['removed_at', null]);
@@ -219,8 +219,8 @@ describe('PUT /api/followed-towns', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       towns: [
-        { town_id: 2, name: 'Brookline', followed: true },
-        { town_id: 1, name: 'Salem', followed: true },
+        { town_id: 2, name: 'Brookline', followed: true, shared: false },
+        { town_id: 1, name: 'Salem', followed: true, shared: false },
       ],
     });
 

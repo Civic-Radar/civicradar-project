@@ -9,6 +9,7 @@ vi.mock('../../lib/supabase', () => ({
 vi.mock('../../lib/sources/civicclerk', () => ({
   fetchMeetings: vi.fn(),
   fetchMeetingFiles: vi.fn(),
+  fetchMeetingRecordings: vi.fn(),
   fetchAgendaItems: vi.fn(),
   downloadFile: vi.fn(),
 }));
@@ -214,6 +215,11 @@ function createFakeSupabase() {
       // Agenda items (SRS-220.9), stored without assertions here.
       if (table === 'agenda_items') {
         return { upsert: async () => ({ data: null, error: null }) };
+      }
+
+      // The collection results written when the check ends (SRS-222.2), without assertions here.
+      if (table === 'source_check_collections') {
+        return { insert: async () => ({ data: null, error: null }) };
       }
 
       throw new Error(`Unexpected table: ${table}`);

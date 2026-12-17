@@ -40,7 +40,7 @@ vi.mock('../../lib/supabase', () => {
 
   function from(table: string) {
     const tables: Record<string, Row[]> = {
-      user_followed_towns: db.follows,
+      effective_followed_towns: db.follows,
       documents: db.documents,
       towns: db.towns,
       meetings: db.meetings,
@@ -52,6 +52,10 @@ vi.mock('../../lib/supabase', () => {
     const filters: { kind: 'eq' | 'in'; column: string; value: unknown }[] = [];
     const orders: Order[] = [];
     const record = (method: string, args: unknown[]) => db.calls.push({ table, method, args });
+
+    let rangeFrom = 0;
+
+    let rangeTo = Infinity;
 
     const builder: unknown = {
       select(selected: string) {
@@ -74,6 +78,7 @@ vi.mock('../../lib/supabase', () => {
         orders.push({ column, ascending: options?.ascending ?? true });
         return builder;
       },
+      range(from: number, to: number) { rangeFrom = from; rangeTo = to; return builder; },
       then(resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) {
         return Promise.resolve()
           .then(() => {
@@ -97,7 +102,7 @@ vi.mock('../../lib/supabase', () => {
                 return 0;
               })
               .map((row) => Object.fromEntries(picked.map((column) => [column, row[column]])));
-            return { data, error: null };
+            return { data: data.slice(rangeFrom, rangeTo + 1), error: null };
           })
           .then(resolve, reject);
       },
@@ -201,6 +206,7 @@ describe('GET /api/documents: summary status on each entry (SRS-210.3)', () => {
       town_name: 'Town A',
       meeting_start_at: '2026-10-05T16:00:00+00:00',
       meeting_time_zone: 'America/New_York',
+      body_name: null,
     });
     expect(JSON.stringify(body)).not.toContain('summary_text');
   });
@@ -221,7 +227,7 @@ describe('GET /api/documents: summary status on each entry (SRS-210.3)', () => {
 function entry(document_id: number, title: string, summary_status: SummaryStatus, town_name: string | null = 'Town A'): DocumentListEntry {
   return {
     document_id, title, town_id: TOWN_A, meeting_id: 9, retrieved_at: '2026-10-01T12:00:00+00:00', summary_status,
-    document_type: 'Agenda', town_name, meeting_start_at: '2026-10-01T16:00:00+00:00', meeting_time_zone: 'America/New_York',
+    document_type: 'Agenda', town_name, meeting_start_at: '2026-10-01T16:00:00+00:00', meeting_time_zone: 'America/New_York', body_name: null,
   };
 }
 

@@ -24,11 +24,11 @@ export default function SkipSetupButton() {
         type="button"
         onClick={handleSkip}
         disabled={saving}
-        className="text-sm font-medium text-slate-500 underline hover:text-slate-700 disabled:opacity-60"
+        className="text-sm font-medium text-fg-muted underline hover:text-fg disabled:opacity-60"
       >
         {saving ? 'Skipping…' : 'Skip for now'}
       </button>
-      {error ? <p role="alert" className="mt-2 text-sm text-red-600">{error}</p> : null}
+      {error ? <p role="alert" className="mt-2 text-sm text-danger-soft">{error}</p> : null}
     </div>
   );
 }

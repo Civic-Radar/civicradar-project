@@ -8,6 +8,8 @@ export type DocumentIdentification = {
   document_id: number;
   meeting_id: number;
   town_id: number;
+  // The document's town, for the tag near the title (SRS-212.2); null when the town has no name.
+  town_name: string | null;
   title: string;
   document_type: string;
   source_url: string;

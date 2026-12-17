@@ -8,7 +8,9 @@ import LeafLoader from "../../components/art/LeafLoader";
 import Badge from "../../components/ui/Badge";
 import { cardClasses } from "../../components/ui/Card";
 import SignedOutNotice from "../../components/ui/SignedOutNotice";
+import { HolidayBadge, meetingHoliday } from "../../components/Holidays";
 import { DASHBOARD_MEETING_LIMIT, formatDashboardStart, upcomingMeetings } from "../../../lib/dashboardMeetings";
+import { topicClass } from "../../../lib/topicColors";
 
 // One meeting from GET /api/matching-meetings (only the fields shown here).
 export type Meeting = {
@@ -184,11 +186,13 @@ function MeetingCards({ meetings }: { meetings: Meeting[] }) {
           {/* A canceled meeting stays listed so the resident sees what happened.
               The other badges say why it is listed (SRS-401.5): the followed
               topic tags it matched, and whether the resident follows it. */}
-          {meeting.is_canceled || meeting.matched_topics.length > 0 || meeting.followed_directly ? (
+          {meeting.is_canceled || meeting.matched_topics.length > 0 || meeting.followed_directly || meetingHoliday(meeting.start_at, meeting.meeting_time_zone) ? (
             <div className="flex flex-wrap gap-1.5">
               {meeting.is_canceled ? <Badge tone="danger">Canceled</Badge> : null}
+              {/* Holiday reminders: a meeting on a state holiday is worth double-checking. */}
+              <HolidayBadge startAt={meeting.start_at} timeZone={meeting.meeting_time_zone || "America/New_York"} />
               {meeting.matched_topics.map((tag) => (
-                <Badge key={tag.topic} tone="success">{tag.topic}</Badge>
+                <Badge key={tag.topic} className={topicClass(tag.topic)}>{tag.topic}</Badge>
               ))}
               {meeting.followed_directly ? <Badge tone="info">Followed</Badge> : null}
             </div>

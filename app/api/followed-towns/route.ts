@@ -1,4 +1,5 @@
 import { ensureUserAccount, getAuthenticatedUser, getToken, type SupabaseClient } from '../../../lib/residentAuth';
+import { getMemberSharedIds, personalSelection } from '../../../lib/sharedFollows';
 
 // SRS-104.5: read the catalog from the database on every request, so a saved catalog change
 // shows in this selection list right away, without a redeployment.
@@ -30,8 +31,13 @@ async function getFollowedTownIds(supabase: SupabaseClient, userId: string): Pro
   return new Set(((data ?? []) as { town_id: number }[]).map((row) => row.town_id));
 }
 
-function markFollowed(towns: Town[], followedIds: Set<number>) {
-  return towns.map((town) => ({ ...town, followed: followedIds.has(town.town_id) }));
+// SRS-108.3: a town shared by the member's organization is followed and marked shared.
+function markFollowed(towns: Town[], followedIds: Set<number>, sharedIds: Set<number> = new Set()) {
+  return towns.map((town) => ({
+    ...town,
+    followed: followedIds.has(town.town_id) || sharedIds.has(town.town_id),
+    shared: sharedIds.has(town.town_id),
+  }));
 }
 
 export async function GET(request: Request) {
@@ -48,7 +54,10 @@ export async function GET(request: Request) {
   const followedIds = await getFollowedTownIds(supabase!, user.id);
   if (!followedIds) return Response.json({ error: LOAD_ERROR }, { status: 500 });
 
-  return Response.json({ towns: markFollowed(towns, followedIds) }, { status: 200 });
+  const sharedIds = await getMemberSharedIds(supabase!, user.id, 'towns');
+  if (!sharedIds) return Response.json({ error: LOAD_ERROR }, { status: 500 });
+
+  return Response.json({ towns: markFollowed(towns, followedIds, sharedIds) }, { status: 200 });
 }
 
 export async function PUT(request: Request) {
@@ -82,16 +91,21 @@ export async function PUT(request: Request) {
 
   if (!(await ensureUserAccount(supabase!, user))) return Response.json({ error: SAVE_ERROR }, { status: 500 });
 
+  // SRS-108.3: shared towns are not saved as personal follows and cannot be deselected.
+  const sharedIds = await getMemberSharedIds(supabase!, user.id, 'towns');
+  const personalIds = await getFollowedTownIds(supabase!, user.id);
+  if (!sharedIds || !personalIds) return Response.json({ error: SAVE_ERROR }, { status: 500 });
+
   // One database function swaps the whole selection in a single transaction
   // (supabase/schema.sql), so a failed or overlapping save never leaves it half-done.
   const { error: replaceError } = await supabase!.rpc('replace_followed_towns', {
     p_user_id: user.id,
-    p_town_ids: townIds,
+    p_town_ids: personalSelection(townIds, sharedIds, personalIds),
   });
   if (replaceError) return Response.json({ error: SAVE_ERROR }, { status: 500 });
 
   const followedIds = await getFollowedTownIds(supabase!, user.id);
   if (!followedIds) return Response.json({ error: SAVE_ERROR }, { status: 500 });
 
-  return Response.json({ towns: markFollowed(towns, followedIds) }, { status: 200 });
+  return Response.json({ towns: markFollowed(towns, followedIds, sharedIds) }, { status: 200 });
 }

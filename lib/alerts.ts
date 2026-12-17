@@ -3,6 +3,9 @@ import { civicClerkFileUrl } from './sources/civicclerk';
 
 // One in-app alert as GET /api/alerts returns it (a list_user_alerts row).
 export type AlertRow = {
+  agenda_file_id?: string;
+  topics?: string[];
+  followed?: boolean;
   alert_id: number;
   created_at: string;
   update_type: string | null; // null for an upcoming-meeting alert (SRS-402.1), which has no update
@@ -64,6 +67,11 @@ export type AlertKind = 'change' | 'upcoming' | 'record' | 'material';
 // What the Alerts page shows for one alert.
 export type AlertView = {
   id: number;
+  agendaHref?: string;
+  source: UpcomingMeeting;
+  topics: string[];
+  followed: boolean;
+  detectedAt: string;
   kind: AlertKind;
   seen: boolean; // SRS-405.6
   headline: string; // "New agenda item"
@@ -140,7 +148,7 @@ function formatMeetingDate(startAt: string, timeZone: string): string | null {
   }
 }
 
-const RECORDING_SUMMARY = 'Recordings are not summarized';
+export const RECORDING_SUMMARY = 'Recordings are not summarized';
 
 /**
  * SRS-403.2: the details of a meeting-record alert, or null for any other
@@ -172,6 +180,12 @@ const httpLink = (value: string | null | undefined) => {
   return link && /^https?:\/\//i.test(link) ? link : null;
 };
 
+// Only the current meeting details count. A previous Zoom location may be obsolete.
+export function needsZoomAgenda(row: AlertRow): boolean {
+  return !row.is_canceled && !httpLink(row.online_link) &&
+    /\bzoom\b/i.test([row.location, row.meeting_title].join(' '));
+}
+
 /**
  * SRS-402.2: the meeting details an upcoming-meeting alert shows, or null for
  * any other alert. The title, town, start time with time zone, and meeting
@@ -180,7 +194,10 @@ const httpLink = (value: string | null | undefined) => {
  * the page doesn't offer to join it; its cancellation alert says what changed.
  */
 export function describeUpcomingMeeting(row: AlertRow): UpcomingMeeting | null {
-  if (row.update_type !== null) return null;
+  return row.update_type === null ? meetingSource(row) : null;
+}
+
+function meetingSource(row: AlertRow): UpcomingMeeting {
   return {
     governingBody: text(row.governing_body),
     location: text(row.location),
@@ -256,6 +273,13 @@ export function describeAlert(row: AlertRow): AlertView {
   const record = describeMeetingRecord(row);
   return {
     id: row.alert_id,
+    agendaHref: needsZoomAgenda(row) && row.source_account_id && row.agenda_file_id
+      ? civicClerkFileUrl(row.source_account_id, row.agenda_file_id)
+      : undefined,
+    source: meetingSource(row),
+    topics: row.topics ?? [],
+    followed: Boolean(row.followed),
+    detectedAt: row.detected_at,
     kind: change ? 'change' : row.update_type === null ? 'upcoming' : record ? 'record' : 'material',
     seen: Boolean(row.read_at),
     headline: meetingRecordHeadline(row) ?? alertHeadline(row.update_type),
@@ -320,7 +344,7 @@ export type AlertsPageView = {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 // "2026-12-01" for a time in the given time zone, or null when it can't be read.
-function localDateKey(time: string | Date, timeZone: string): string | null {
+export function localDateKey(time: string | Date, timeZone: string): string | null {
   const date = new Date(time);
   if (Number.isNaN(date.getTime())) return null;
   try {
@@ -398,7 +422,7 @@ function toMeetingCards(views: AlertView[]): MeetingCard[] {
   }));
 }
 
-function toSections(views: AlertView[], now: Date): AlertSections {
+export function toSections(views: AlertView[], now: Date): AlertSections {
   const upcomingCards = toMeetingCards(views.filter((v) => isUpcoming(v, now))).sort((a, b) => startTime(a) - startTime(b));
   const days: DayGroup[] = [];
   for (const card of upcomingCards) {

@@ -134,6 +134,7 @@ function storedRow(row: Record<string, unknown> | null) {
 function loadedDocument(pdf_url: string | null, summary_text: string | null = null): DocumentIdentification {
   return {
     ...IDENTIFICATION,
+    town_name: null,
     summary_status: summary_text === null ? 'Pending' : 'Complete',
     summary_text,
     summary_generated_at: summary_text === null ? null : '2026-10-02T08:30:00+00:00',
@@ -210,7 +211,7 @@ describe('GET /api/documents/[id] PDF link (SRS-203.2)', () => {
 
     expect(response.status).toBe(200);
     expect(body).toEqual({
-      document: { ...IDENTIFICATION, summary_status: 'Pending', summary_text: null, summary_generated_at: null, pdf_url: OWN_LINK },
+      document: { ...IDENTIFICATION, town_name: null, summary_status: 'Pending', summary_text: null, summary_generated_at: null, pdf_url: OWN_LINK },
     });
     // Storage is still asked, to confirm the file exists, with the one-hour lifetime.
     expect(storage.calls).toEqual([{ bucket: 'documents', path: '1/1168.pdf', expiresIn: 3600 }]);
@@ -264,7 +265,7 @@ describe('GET /api/documents/[id] PDF link (SRS-203.2)', () => {
 
     expect(response.status).toBe(200);
     expect(JSON.parse(text)).toEqual({
-      document: { ...IDENTIFICATION, summary_status: 'Pending', summary_text: null, summary_generated_at: null, pdf_url: null },
+      document: { ...IDENTIFICATION, town_name: null, summary_status: 'Pending', summary_text: null, summary_generated_at: null, pdf_url: null },
     });
     expect(text).not.toContain(STORAGE_ERROR.message);
     expect(storage.calls).toHaveLength(1);

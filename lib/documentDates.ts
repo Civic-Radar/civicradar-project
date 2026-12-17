@@ -12,6 +12,30 @@ function format(date: Date, timeZone: string): string {
   return new Intl.DateTimeFormat('en-US', { month: '2-digit', day: '2-digit', year: 'numeric', timeZone }).format(date);
 }
 
+// The calendar date as YYYY-MM-DD, which sorts as text in date order.
+function sortKey(date: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone }).format(date);
+}
+
+/**
+ * The meeting's calendar date as YYYY-MM-DD in the town's time zone (the same day
+ * meetingDateLabel shows), or null when there is no usable meeting start time.
+ * SRS-209.2 uses it to tell whether two documents share a meeting date.
+ */
+export function meetingDateKey(startAt: string | null, timeZone: string | null): string | null {
+  if (!startAt) return null;
+  const date = new Date(startAt);
+  if (Number.isNaN(date.getTime())) return null;
+  if (timeZone) {
+    try {
+      return sortKey(date, timeZone);
+    } catch {
+      // An unknown zone name throws a RangeError; use the fallback below.
+    }
+  }
+  return sortKey(date, FALLBACK_TIME_ZONE);
+}
+
 /** The meeting date as MM/DD/YYYY in the town's time zone, or "Date not available". */
 export function meetingDateLabel(startAt: string | null, timeZone: string | null): string {
   if (!startAt) return DATE_NOT_AVAILABLE;

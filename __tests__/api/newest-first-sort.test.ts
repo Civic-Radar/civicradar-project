@@ -20,7 +20,7 @@ const db = vi.hoisted(() => ({
 vi.mock('../../lib/supabase', () => {
   function from(table: string) {
     const source: Row[] =
-      table === 'user_followed_towns' ? db.follows
+      table === 'effective_followed_towns' ? db.follows
         : table === 'documents' ? db.documents
           : table === 'towns' ? db.towns
             : table === 'meetings' ? db.meetings
@@ -28,6 +28,8 @@ vi.mock('../../lib/supabase', () => {
     let columns: string[] = [];
     const filters: ((row: Row) => boolean)[] = [];
     const orders: { column: string; ascending: boolean }[] = [];
+    let rangeFrom = 0;
+    let rangeTo = Infinity;
     const builder = {
       select(list: string) { columns = list.split(',').map((name) => name.trim()); return builder; },
       eq(column: string, value: unknown) { filters.push((row) => row[column] === value); return builder; },
@@ -36,6 +38,7 @@ vi.mock('../../lib/supabase', () => {
         orders.push({ column, ascending: options?.ascending ?? true });
         return builder;
       },
+      range(from: number, to: number) { rangeFrom = from; rangeTo = to; return builder; },
       then(resolve: (value: { data: Row[]; error: null }) => unknown) {
         const rows = source.filter((row) => filters.every((keep) => keep(row))).sort((a, b) => {
           for (const { column, ascending } of orders) {
@@ -46,7 +49,7 @@ vi.mock('../../lib/supabase', () => {
           return 0;
         });
         return Promise.resolve({
-          data: rows.map((row) => Object.fromEntries(columns.map((column) => [column, row[column]]))),
+          data: rows.slice(rangeFrom, rangeTo + 1).map((row) => Object.fromEntries(columns.map((column) => [column, row[column]]))),
           error: null,
         }).then(resolve);
       },
@@ -197,7 +200,7 @@ describe('GET /api/documents: newest-first sort (SRS-209.1)', () => {
     const body = await response.json();
 
     expect(Object.keys(body.documents[0]).sort()).toEqual([
-      'document_id', 'document_type', 'meeting_id', 'meeting_start_at', 'meeting_time_zone', 'retrieved_at', 'summary_status',
+      'body_name', 'document_id', 'document_type', 'meeting_id', 'meeting_start_at', 'meeting_time_zone', 'retrieved_at', 'summary_status',
       'title', 'town_id', 'town_name',
     ]);
   });
@@ -216,6 +219,7 @@ describe('Documents page: keeps the API order under Newest first (SRS-209.1)', (
       town_name: 'Salem',
       meeting_start_at: meetingStartAt,
       meeting_time_zone: 'America/New_York',
+      body_name: null,
     };
   }
 

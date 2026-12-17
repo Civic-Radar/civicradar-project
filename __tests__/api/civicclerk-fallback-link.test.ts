@@ -29,7 +29,7 @@ const RENDERED_MESSAGE = PDF_LOAD_FAILURE_MESSAGE.replace(/'/g, '&#x27;');
 
 function document(overrides: Partial<DocumentIdentification> = {}): DocumentIdentification {
   return {
-    document_id: 60, meeting_id: 42, town_id: 1, title: 'City Council Agenda Packet', document_type: 'Packet',
+    document_id: 60, meeting_id: 42, town_id: 1, town_name: null, title: 'City Council Agenda Packet', document_type: 'Packet',
     source_url: CIVICCLERK_PAGE, retrieved_at: '2026-10-01T12:00:00+00:00', summary_status: 'Complete',
     summary_text: 'The council approved the budget.', summary_generated_at: '2026-10-02T08:30:00+00:00', pdf_url: PDF_LINK,
     ...overrides,

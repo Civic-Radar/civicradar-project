@@ -13,6 +13,10 @@ export interface SourceMeeting {
   // The reference fetchAgendaItems takes for this meeting's agenda, or null
   // when the source lists no agenda for it (SRS-220.9).
   agendaRef?: string | null;
+  // True only when the source itself marks this meeting as canceled (SRS-221.2). A
+  // meeting that is merely missing from a listing, postponed or rescheduled is not
+  // canceled. A source client that does not set it leaves the meeting not canceled.
+  isCanceled?: boolean;
 }
 
 // Common agenda item shape for one entry of a meeting's agenda (SRS-220.9).
@@ -38,6 +42,12 @@ export interface SourceFile {
   downloadUrl: string;
   sourcePageUrl: string; // public source page the user can open
   sizeBytes: number | null; // null when the source does not send a size
+}
+
+// Common recording shape for a link the source publishes for a meeting
+// (SRS-220.10). Source-specific field names stay inside the client.
+export interface SourceRecording {
+  recordingUrl: string; // an http(s) link, trimmed, at most 2048 characters
 }
 
 // Options a source client's file download takes (SRS-208.2). The limit always
@@ -92,4 +102,8 @@ export interface MeetingListing extends ListingProgress {
 
 export interface MeetingFilesListing extends ListingProgress {
   filesByMeeting: Map<string, SourceFile[]>; // keyed by source meeting id
+}
+
+export interface MeetingRecordingsListing extends ListingProgress {
+  recordingsByMeeting: Map<string, SourceRecording[]>; // keyed by source meeting id
 }

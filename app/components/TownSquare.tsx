@@ -162,8 +162,12 @@ export default function TownSquare({ variant = 'hero', className = HERO_CLASSES 
     if (!canvas || !ctx) return;
 
     // Line color from the app's theme (--color-fg is "r g b").
-    const fg = getComputedStyle(document.documentElement).getPropertyValue('--color-fg').trim() || '37 60 48';
-    const ink = `rgb(${fg.split(/\s+/).join(',')})`;
+    // Read again when the theme changes (dark mode), so the lines stay visible.
+    const readInk = () => {
+      const fg = getComputedStyle(document.documentElement).getPropertyValue('--color-fg').trim() || '37 60 48';
+      return `rgb(${fg.split(/\s+/).join(',')})`;
+    };
+    let ink = readInk();
 
     const still = window.matchMedia('(prefers-reduced-motion: reduce)');
     let W = 0;
@@ -302,11 +306,18 @@ export default function TownSquare({ variant = 'hero', className = HERO_CLASSES 
     });
     observer.observe(canvas);
     still.addEventListener('change', setup);
+    const themeObserver = new MutationObserver(() => {
+      ink = readInk();
+      if (still.matches) draw(0, true);
+      else if (!frame) frame = requestAnimationFrame(loop);
+    });
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
     return () => {
       cancelAnimationFrame(frame);
       window.clearTimeout(resizeTimer);
       observer.disconnect();
+      themeObserver.disconnect();
       still.removeEventListener('change', setup);
     };
   }, [variant]);

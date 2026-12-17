@@ -4,14 +4,15 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
-import Alert from '../../components/ui/Alert';
-import { buttonClasses } from '../../components/ui/Button';
-import Card from '../../components/ui/Card';
-import { inputClasses } from '../../components/ui/TextField';
-import { ALL_TOWNS, runAllTowns, townsToRun, type TownRunResult } from './runAllTowns';
-import { useIsAdministrator } from './useIsAdministrator';
-import { useRetrievalTowns } from './useRetrievalTowns';
+import { ChevronRight, RefreshCw } from 'lucide-react';
+import Alert from '../../../components/ui/Alert';
+import { buttonClasses } from '../../../components/ui/Button';
+import Card from '../../../components/ui/Card';
+import { inputClasses } from '../../../components/ui/TextField';
+import { ALL_TOWNS, runAllTowns, townsToRun, type TownRunResult } from '../../../admin/retrieval/runAllTowns';
+import { useIsAdministrator } from '../../../admin/retrieval/useIsAdministrator';
+import { useRetrievalTowns } from '../../../admin/retrieval/useRetrievalTowns';
+import AdminPage, { AdminHeader } from '../AdminPage';
 
 // Only a system administrator sees the retrieval tool. Everyone else gets no
 // heading and no control. The retrieval route still enforces the role itself.
@@ -20,40 +21,21 @@ export default function RetrievalPage() {
 
   if (isAdministrator === null) {
     return (
-      <AdminShell>
+      <AdminPage>
         <p className="text-fg-muted">Loading…</p>
-      </AdminShell>
+      </AdminPage>
     );
   }
 
   if (!isAdministrator) {
     return (
-      <AdminShell>
+      <AdminPage>
         <p className="text-fg-muted">Not available.</p>
-      </AdminShell>
+      </AdminPage>
     );
   }
 
   return <RetrievalTool />;
-}
-
-// Page frame for the admin pages: the app's background, a centered column,
-// and a way back to the dashboard.
-function AdminShell({ children }: { children: React.ReactNode }) {
-  return (
-    <main className="min-h-screen bg-surface px-4 py-8 text-fg sm:px-8 sm:py-12">
-      <div className="mx-auto max-w-[640px]">
-        <Link
-          href="/dashboard"
-          className="mb-6 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent hover:underline"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Back to dashboard
-        </Link>
-        {children}
-      </div>
-    </main>
-  );
 }
 
 // Plain retrieval tool: choose a supported town or All towns and run retrieval
@@ -82,14 +64,19 @@ function RetrievalTool() {
   }
 
   return (
-    <AdminShell>
-      <p className="mb-3 text-xs font-semibold uppercase tracking-[0.17em] text-accent">Administration</p>
-      <h1 className="font-display text-3xl font-normal leading-tight tracking-tight sm:text-4xl">Meeting retrieval</h1>
-      <p className="mt-3 text-sm leading-relaxed text-fg-muted">
-        Pull the latest meetings and documents from CivicClerk for one town or all towns. A run can take a few minutes.
-      </p>
+    <AdminPage>
+      <AdminHeader
+        title="Meeting retrieval"
+        description="Pull the latest meetings and documents from CivicClerk for one town or all towns. A run can take a few minutes."
+      />
 
-      <Card as="section" className="mt-8">
+      <Card as="section" aria-labelledby="retrieval-run-heading" className="mt-8 max-w-3xl p-6 md:p-8">
+        <div className="mb-6 flex items-center gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-accent-wash text-accent-strong" aria-hidden="true">
+            <RefreshCw className="h-5 w-5" />
+          </span>
+          <h2 id="retrieval-run-heading" className="text-xl font-semibold tracking-tight">Run a retrieval</h2>
+        </div>
         {state.status === 'loading' ? (
           <p className="text-fg-muted">Loading…</p>
         ) : state.status === 'signedOut' ? (
@@ -104,7 +91,7 @@ function RetrievalTool() {
                 value={choice}
                 onChange={(e) => setChoice(e.target.value)}
                 disabled={running}
-                className={inputClasses('cursor-pointer disabled:cursor-not-allowed disabled:opacity-60')}
+                className={inputClasses('min-h-14 cursor-pointer rounded-lg px-4 text-base disabled:cursor-not-allowed disabled:opacity-60')}
               >
                 <option value="">Choose a town</option>
                 {state.towns.map((town) => (
@@ -118,7 +105,7 @@ function RetrievalTool() {
               type="button"
               onClick={handleRun}
               disabled={running || choice === ''}
-              className={buttonClasses({ variant: 'primary', className: 'w-full sm:w-auto' })}
+              className={buttonClasses({ variant: 'primary', className: 'min-h-12 w-full px-6 sm:w-auto' })}
             >
               {running ? 'Running…' : 'Run retrieval'}
             </button>
@@ -138,6 +125,20 @@ function RetrievalTool() {
           </div>
         )}
       </Card>
-    </AdminShell>
+
+      {/* SRS-217.1: the way to the summarization progress page. The link covers the card. */}
+      <div className="relative mt-6 flex max-w-3xl items-center gap-4 rounded-xl border border-line bg-card px-6 py-5 transition-colors hover:bg-raised md:px-8">
+        <div className="min-w-0 flex-1">
+          <Link
+            href="/admin/summaries"
+            className="font-semibold text-fg after:absolute after:inset-0 hover:text-accent focus-visible:outline-none focus-visible:after:rounded-xl focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:outline-accent"
+          >
+            Summarization progress
+          </Link>
+          <p className="mt-1 text-sm text-fg-muted">Complete, Pending and Failed summaries, and the document summary queue.</p>
+        </div>
+        <ChevronRight className="h-5 w-5 shrink-0 text-fg-muted" aria-hidden="true" />
+      </div>
+    </AdminPage>
   );
 }

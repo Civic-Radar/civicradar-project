@@ -3,7 +3,8 @@ import type { DocumentScope } from './ScopeControl';
 
 // Fields returned by GET /api/documents (SRS-201.1, town_name SRS-212.1,
 // summary_status SRS-210.3, document_type and meeting_start_at for the entry's details line,
-// meeting_time_zone so the meeting date uses the town's zone, SRS-202.2).
+// meeting_time_zone so the meeting date uses the town's zone, SRS-202.2,
+// body_name SRS-202.4).
 export type DocumentListEntry = {
   document_id: number;
   title: string;
@@ -15,6 +16,8 @@ export type DocumentListEntry = {
   town_name: string | null;
   meeting_start_at: string | null;
   meeting_time_zone: string | null;
+  // The governing body that published it (SRS-202.4); null when the meeting has none.
+  body_name: string | null;
 };
 
 export type DocumentsState =

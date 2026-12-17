@@ -39,7 +39,7 @@ function links(markup: string): { href: string; text: string }[] {
 const entry: DocumentListEntry = {
   document_id: 1, title: 'Document 1', town_id: 1, meeting_id: 101, retrieved_at: '2026-09-01T12:00:00+00:00',
   summary_status: 'Complete', document_type: 'Agenda', town_name: 'Salem', meeting_start_at: '2026-09-01T23:00:00+00:00',
-  meeting_time_zone: 'America/New_York',
+  meeting_time_zone: 'America/New_York', body_name: null,
 };
 
 afterEach(() => {

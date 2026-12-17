@@ -113,7 +113,7 @@ function Official({ skin, hair, shirt, bun = false }: { skin: string; hair: stri
   );
 }
 
-const CARD = 'rounded-xl bg-white/95 shadow-[0_6px_18px_-8px_rgba(31,58,42,0.35)] ring-1 ring-black/5';
+const CARD = 'rounded-xl bg-card/95 shadow-[0_6px_18px_-8px_rgba(31,58,42,0.35)] ring-1 ring-line';
 
 function Papers() {
   return (
@@ -136,7 +136,7 @@ function Papers() {
       ].map((tag) => (
         <span
           key={tag.text}
-          className={`story-tag absolute whitespace-nowrap rounded-md bg-white px-1.5 py-0.5 text-[9px] font-medium text-fg-muted shadow-sm ring-1 ring-black/10 ${tag.cls}`}
+          className={`story-tag absolute whitespace-nowrap rounded-md bg-card px-1.5 py-0.5 text-[9px] font-medium text-fg-muted shadow-sm ring-1 ring-line ${tag.cls}`}
           style={at(tag.d)}
         >
           {tag.text}
@@ -151,7 +151,7 @@ function PhoneScreen() {
     <div className="story-rise relative" style={at(0.1)}>
       <span className="story-ring absolute left-1/2 top-[42%] h-16 w-16 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-accent/30" style={at(0.7)} />
       <span className="story-ring absolute left-1/2 top-[42%] h-16 w-16 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-accent/30" style={at(1.4)} />
-      <div className="relative flex h-[128px] w-[74px] flex-col items-center justify-center gap-1.5 rounded-[18px] border-[3.5px] border-[#1b2b20] bg-white">
+      <div className="relative flex h-[128px] w-[74px] flex-col items-center justify-center gap-1.5 rounded-[18px] border-[3.5px] border-fg bg-card">
         <span className="story-pop grid h-9 w-9 place-items-center rounded-full bg-accent-strong text-lime" style={at(0.5)}>
           <Landmark className="h-4 w-4" strokeWidth={1.6} />
         </span>

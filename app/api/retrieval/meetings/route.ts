@@ -1,5 +1,5 @@
 import { getAuthenticatedUser, getToken, type SupabaseClient } from '../../../../lib/residentAuth';
-import { downloadFile, fetchAgendaItems, fetchMeetingFiles, fetchMeetings } from '../../../../lib/sources/civicclerk';
+import { downloadFile, fetchAgendaItems, fetchMeetingFiles, fetchMeetingRecordings, fetchMeetings } from '../../../../lib/sources/civicclerk';
 import { runTownRetrieval } from '../../../../lib/retrieval/runTownRetrieval';
 import { retrievalMaxPages } from '../../../../lib/retrieval/maxPages';
 
@@ -50,7 +50,7 @@ export async function POST(request: Request) {
 
   const { data: town, error: townError } = await supabase!
     .from('towns')
-    .select('town_id, source_account_id, meeting_time_zone, provides_agenda_items')
+    .select('town_id, source_account_id, meeting_time_zone, provides_agenda_items, provides_recordings')
     .eq('town_id', townId)
     .is('removed_at', null)
     .maybeSingle();
@@ -68,7 +68,7 @@ export async function POST(request: Request) {
   const result = await runTownRetrieval(
     supabase!,
     town,
-    { fetchMeetings, fetchMeetingFiles, fetchAgendaItems, downloadFile },
+    { fetchMeetings, fetchMeetingFiles, fetchMeetingRecordings, fetchAgendaItems, downloadFile },
     { maxPages: retrievalMaxPages() },
   );
 

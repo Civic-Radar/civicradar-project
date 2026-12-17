@@ -11,6 +11,7 @@ vi.mock('../../lib/supabase', () => ({
 vi.mock('../../lib/sources/civicclerk', () => ({
   fetchMeetings: vi.fn(),
   fetchMeetingFiles: vi.fn(),
+  fetchMeetingRecordings: vi.fn(),
   fetchAgendaItems: vi.fn(),
   downloadFile: vi.fn(),
 }));

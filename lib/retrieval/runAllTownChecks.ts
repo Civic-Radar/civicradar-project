@@ -90,7 +90,7 @@ export async function runAllTownChecks(
   try {
     const { data, error } = await supabase
       .from('towns')
-      .select('town_id, source_account_id, meeting_time_zone, provides_agenda_items')
+      .select('town_id, source_account_id, meeting_time_zone, provides_agenda_items, provides_recordings')
       .is('removed_at', null)
       .order('town_id', { ascending: true });
 

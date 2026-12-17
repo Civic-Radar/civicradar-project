@@ -48,6 +48,7 @@ const IDENTIFICATION = {
   document_id: 60,
   meeting_id: 42,
   town_id: 1,
+  town_name: null,
   title: 'City Council Agenda Packet',
   document_type: 'Packet',
   source_url: SOURCE_URL,

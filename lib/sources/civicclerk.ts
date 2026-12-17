@@ -5,9 +5,11 @@ import type {
   ListingWindow,
   MeetingFilesListing,
   MeetingListing,
+  MeetingRecordingsListing,
   SourceAgendaItem,
   SourceFile,
   SourceMeeting,
+  SourceRecording,
 } from './types';
 
 // All CivicClerk specifics live in this file. {code} is the town's
@@ -63,6 +65,10 @@ interface CivicClerkPublishedFile {
 interface CivicClerkEvent {
   id?: number | null;
   eventName?: string | null;
+  // The town's own notice and description of the meeting. Brookline writes
+  // "CANCELLED" here, and in the name, when it cancels a meeting (SRS-221.2).
+  eventNotice?: string | null;
+  eventDescription?: string | null;
   categoryId?: number | null;
   categoryName?: string | null;
   startDateTime?: string | null;
@@ -71,6 +77,11 @@ interface CivicClerkEvent {
   // The agenda's id, not the event id. 0 when the meeting has no agenda.
   agendaId?: number | null;
   hasAgenda?: boolean | null;
+  // The meeting's media link: one link per event, "" when there is none. The live
+  // Brookline listing sets it together with hasMedia, mostly to a recording (SRS-220.10)
+  // and sometimes to a Zoom join link (SRS-220.3); the saved Salem sample and Salem's
+  // whole live listing leave it empty. Some values carry spaces around the link.
+  externalMediaUrl?: string | null;
 }
 
 // One entry of a meeting's agenda. Sections and items share this shape, and
@@ -100,6 +111,31 @@ interface CivicClerkPage {
 // Empty or whitespace-only strings mean "not provided" (SRS-220.4).
 function text(value: unknown): string | null {
   return typeof value === 'string' && value.trim() !== '' ? value : null;
+}
+
+// CivicClerk has no cancellation field. Checked against Salem's whole listing (52
+// events) and Brookline's newest 1,200 on 2026-12-10: no event field has a name about
+// cancellation, and isDeleted, isPublished and isArchived are the same on every event.
+// A town that cancels a meeting says so in text: "CANCELED" or "CANCELLED" in the
+// event name, notice or description (30 of Brookline's 1,200 events, none of Salem's 52;
+// six more Brookline events say postponed or rescheduled).
+// So a meeting counts as canceled only when one of those three says the word, as a
+// whole word: "cancellation" and "uncanceled" are not it, and neither is "postponed"
+// or "rescheduled". A negation just before it ("has not been canceled", "isn't
+// canceled") does not count. The agenda's name is not read: it names a file.
+const CANCELED_WORD = /\bcancel+ed\b/gi;
+const NEGATION_BEFORE = /(?:\bnot|\bnever|\bno longer|n['\u2019]t)\s+(?:\w+\s+){0,2}$/i;
+
+export function isMarkedCanceled(...texts: (string | null | undefined)[]): boolean {
+  for (const value of texts) {
+    if (typeof value !== 'string') continue;
+    for (const match of value.matchAll(CANCELED_WORD)) {
+      if (!NEGATION_BEFORE.test(value.slice(Math.max(0, match.index - 40), match.index))) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 function joinLocation(location: CivicClerkLocation | null | undefined): string | null {
@@ -136,13 +172,82 @@ function toSourceMeeting(event: CivicClerkEvent, sourceAccountId: string): Sourc
     sourceBodyName: text(event.categoryName),
     sourceStartTime: text(event.startDateTime),
     location: joinLocation(event.eventLocation),
-    onlineLink: null, // CivicClerk sends no online participation link (zoomMeetingId is not a link)
+    onlineLink: toOnlineLink(event), // SRS-220.3: a join link in the media field, else none (zoomMeetingId is not a link)
     sourceUrl: portalEventUrl(sourceAccountId, sourceMeetingId),
+    isCanceled: isMarkedCanceled(event.eventName, event.eventNotice, event.eventDescription),
     agendaRef:
       event.hasAgenda === true && typeof event.agendaId === 'number' && event.agendaId > 0
         ? String(event.agendaId)
         : null,
   };
+}
+
+// The largest link meeting_recordings and meetings.online_link store (VARCHAR(2048)).
+const MAX_LINK_LENGTH = 2048;
+
+// The media field's value, trimmed, when it is a link the database can store: an
+// http(s) address within the columns' length. None when the field is empty. Anything
+// else is logged and skipped, so one odd value never fails the whole page.
+function storableMediaLink(event: CivicClerkEvent, sourceMeetingId: string): URL | null {
+  const value = text(event.externalMediaUrl)?.trim();
+  if (!value) {
+    return null;
+  }
+
+  let link: URL | null = null;
+  if (value.length <= MAX_LINK_LENGTH) {
+    try {
+      const parsed = new URL(value);
+      link = /^https?:$/i.test(parsed.protocol) ? parsed : null;
+    } catch {
+      link = null;
+    }
+  }
+
+  if (!link) {
+    console.warn(`CivicClerk meeting ${sourceMeetingId} has a media value that is not an http(s) link, skipped`);
+  }
+  return link;
+}
+
+function isHostOrSubdomain(hostname: string, domain: string): boolean {
+  const host = hostname.toLowerCase();
+  return host === domain || host.endsWith(`.${domain}`);
+}
+
+// Whether a link joins a live meeting rather than playing a recording (SRS-220.3).
+// Brookline puts both in the media field: Zoom and ZoomGov join links use /j/ or /w/,
+// their recordings /rec/. Teams and Webex join addresses are counted too.
+export function isMeetingJoinLink(link: URL): boolean {
+  const path = link.pathname.toLowerCase();
+  if (isHostOrSubdomain(link.hostname, 'zoom.us') || isHostOrSubdomain(link.hostname, 'zoomgov.com')) {
+    return path.startsWith('/j/') || path.startsWith('/w/');
+  }
+  if (link.hostname.toLowerCase() === 'teams.microsoft.com') {
+    return path.startsWith('/l/meetup-join/');
+  }
+  if (isHostOrSubdomain(link.hostname, 'webex.com')) {
+    return path.startsWith('/meet/') || path.endsWith('/j.php');
+  }
+  return false;
+}
+
+// The meeting's online participation link: the media field when it holds a join
+// link (SRS-220.3), or none. Salem's listing leaves the field empty.
+function toOnlineLink(event: CivicClerkEvent): string | null {
+  const link = storableMediaLink(event, eventId(event));
+  return link && isMeetingJoinLink(link) ? text(event.externalMediaUrl)!.trim() : null;
+}
+
+// The event's recording link, trimmed, or none (SRS-220.10). A join link in the media
+// field is the meeting's online link, not a recording.
+function toSourceRecordings(event: CivicClerkEvent, sourceMeetingId: string): SourceRecording[] {
+  const link = storableMediaLink(event, sourceMeetingId);
+  if (!link || isMeetingJoinLink(link)) {
+    return [];
+  }
+
+  return [{ recordingUrl: text(event.externalMediaUrl)!.trim() }];
 }
 
 function toDocumentType(sourceFileType: string | null): DocumentType {
@@ -310,6 +415,30 @@ export async function fetchMeetingFiles(
   );
 
   return { filesByMeeting: new Map(items), complete, pagesRead };
+}
+
+// Returns the recording link each meeting lists, keyed by source meeting id, read
+// from the same pages and with the same bound as fetchMeetings (SRS-220.10,
+// SRS-220.1), and whether the whole list was read. A meeting with no recording maps
+// to an empty list. Called only for a town verified to provide recordings. Throws
+// when the first page fails: a failed listing is never "no recordings". With a
+// window, only meetings in it are listed.
+export async function fetchMeetingRecordings(
+  sourceAccountId: string,
+  maxPages: number,
+  window?: ListingWindow,
+): Promise<MeetingRecordingsListing> {
+  const { items, complete, pagesRead } = await readEventPages(
+    sourceAccountId,
+    maxPages,
+    (event): [string, SourceRecording[]] => {
+      const sourceMeetingId = eventId(event);
+      return [sourceMeetingId, toSourceRecordings(event, sourceMeetingId)];
+    },
+    window,
+  );
+
+  return { recordingsByMeeting: new Map(items), complete, pagesRead };
 }
 
 const NAMED_ENTITIES = new Map<string, string>([

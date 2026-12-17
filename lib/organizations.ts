@@ -60,3 +60,11 @@ export const MEMBER_MANAGEMENT_ERROR = 'Only an organization administrator can a
 export function hasMemberManagementPermission(membership: Membership | null): membership is Membership {
   return membership?.permission_level === 'Administrator';
 }
+
+// SRS-103.4: only a member with the settings permission (an Administrator) may change
+// a shared organization setting, such as the organization's shared towns and topics.
+export const SETTINGS_PERMISSION_ERROR = 'Only an organization administrator can change shared settings.';
+
+export function hasSettingsPermission(membership: Membership | null): membership is Membership {
+  return membership?.permission_level === 'Administrator';
+}

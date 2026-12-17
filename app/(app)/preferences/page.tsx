@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import DataFreshness from './DataFreshness';
+import EmailPreferences from './EmailPreferences';
+import { HolidayPreference } from '../../components/Holidays';
 import TownPreferences from './TownPreferences';
 import TopicPreferences from './TopicPreferences';
 
@@ -14,6 +16,11 @@ export default function PreferencesPage() {
           <TownPreferences />
           <TopicPreferences />
         </div>
+
+        {/* SRS-406.1: how each kind of update is emailed. */}
+        <EmailPreferences />
+        {/* Holiday reminders: on unless turned off here. */}
+        <HolidayPreference />
 
         <DataFreshness />
 

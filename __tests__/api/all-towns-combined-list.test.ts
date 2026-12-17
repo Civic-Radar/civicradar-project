@@ -21,20 +21,23 @@ const db = vi.hoisted(() => ({
 vi.mock('../../lib/supabase', () => {
   function from(table: string) {
     db.tablesRead.push(table);
-    const source: Row[] = ({ user_followed_towns: db.follows, documents: db.documents, towns: db.towns, meetings: db.meetings } as Record<string, Row[]>)[table];
+    const source: Row[] = ({ effective_followed_towns: db.follows, documents: db.documents, towns: db.towns, meetings: db.meetings } as Record<string, Row[]>)[table];
     if (!source) throw new Error(`No table ${table}`);
     let columns: string[] = [];
     const filters: ((row: Row) => boolean)[] = [];
+    let rangeFrom = 0;
+    let rangeTo = Infinity;
     const builder = {
       select(list: string) { columns = list.split(',').map((name) => name.trim()); return builder; },
       eq(column: string, value: unknown) { filters.push((row) => row[column] === value); return builder; },
       in(column: string, values: unknown[]) { filters.push((row) => values.includes(row[column])); return builder; },
       is(column: string, value: unknown) { filters.push((row) => (row[column] ?? null) === value); return builder; },
       order() { return builder; },
+      range(from: number, to: number) { rangeFrom = from; rangeTo = to; return builder; },
       then(resolve: (value: { data: Row[]; error: null }) => unknown) {
         const rows = source.filter((row) => filters.every((keep) => keep(row)));
         return Promise.resolve({
-          data: rows.map((row) => Object.fromEntries(columns.map((column) => [column, row[column] ?? null]))),
+          data: rows.slice(rangeFrom, rangeTo + 1).map((row) => Object.fromEntries(columns.map((column) => [column, row[column] ?? null]))),
           error: null,
         }).then(resolve);
       },
@@ -101,7 +104,7 @@ function entry(id: number, townId: number, townName: string): DocumentListEntry 
   return {
     document_id: id, title: `Document ${id}`, town_id: townId, meeting_id: 100 + id, retrieved_at: '2026-09-01T12:00:00+00:00',
     summary_status: 'Complete', document_type: 'Agenda', town_name: townName, meeting_start_at: `2026-09-0${id}T23:00:00+00:00`,
-    meeting_time_zone: 'America/New_York',
+    meeting_time_zone: 'America/New_York', body_name: null,
   };
 }
 
@@ -176,7 +179,7 @@ describe('GET /api/documents?scope=all (SRS-213.2)', () => {
   it('reads the towns once, with the names and time zones for every entry', async () => {
     const { body } = await list('?scope=all');
 
-    expect(db.tablesRead).toEqual(['user_followed_towns', 'towns', 'documents', 'meetings']);
+    expect(db.tablesRead).toEqual(['effective_followed_towns', 'towns', 'documents', 'meetings']);
     const six = body.documents.find((row: { document_id: number }) => row.document_id === 6);
     expect(six).toMatchObject({ town_name: 'Town B', meeting_time_zone: 'America/New_York', meeting_start_at: '2026-09-06T23:00:00+00:00' });
   });

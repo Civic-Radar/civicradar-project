@@ -320,7 +320,12 @@ function BellButton({ tone, notifications }: { tone: "light" | "dark"; notificat
       return;
     }
     setOpen(false);
-    router.push(href);
+    // Same-page navigation must notify the feed so it can reveal a seen or folded row.
+    if (pathname === "/alerts") {
+      window.location.hash = href.slice(href.indexOf("#"));
+    } else {
+      router.push(href);
+    }
   }
 
   async function markAll() {
@@ -337,7 +342,7 @@ function BellButton({ tone, notifications }: { tone: "light" | "dark"; notificat
       : `text-sidebar-muted hover:bg-sidebar-active hover:text-on-dark ${open ? "bg-sidebar-active text-on-dark" : ""}`;
   const badgeTone =
     tone === "light"
-      ? "-right-1 -top-1 border-2 border-card bg-accent text-white"
+      ? "-right-1 -top-1 border-2 border-card bg-accent text-on-dark"
       : "right-0 top-0.5 bg-lime text-sidebar";
 
   return (

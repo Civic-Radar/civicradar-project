@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { SourceMeeting } from '../sources/types';
+import { offsetAt } from '../timeZone';
 
 // The towns columns saveMeetings needs. towns is read only here.
 export interface RetrievalTown {
@@ -9,24 +10,6 @@ export interface RetrievalTown {
 
 // Wall-clock date and time, with an optional trailing "Z" that does not mean UTC.
 const WALL_CLOCK_PATTERN = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3})\d*)?)?Z?$/;
-
-// Milliseconds the time zone's wall clock is ahead of UTC at the given instant.
-function zoneOffset(instant: number, timeZone: string): number {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    hourCycle: 'h23',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  }).formatToParts(new Date(instant));
-  const value = (type: string) => Number(parts.find((part) => part.type === type)?.value);
-  const wallClock = Date.UTC(value('year'), value('month') - 1, value('day'), value('hour'), value('minute'), value('second'));
-
-  return wallClock - Math.floor(instant / 1000) * 1000;
-}
 
 // The source's time is local wall-clock time in the town's meeting time zone,
 // even though it ends in "Z" (SRS-220.6). Returns null when it cannot be parsed.
@@ -55,8 +38,8 @@ export function toStartAt(sourceStartTime: string | null, timeZone: string): str
   }
 
   // Second pass picks up a daylight saving change between the guess and the answer.
-  const firstGuess = wallClock - zoneOffset(wallClock, timeZone);
-  return new Date(wallClock - zoneOffset(firstGuess, timeZone)).toISOString();
+  const firstGuess = wallClock - offsetAt(timeZone, wallClock);
+  return new Date(wallClock - offsetAt(timeZone, firstGuess)).toISOString();
 }
 
 function normalizeName(name: string): string {
@@ -86,8 +69,9 @@ async function loadBodyIds(supabase: SupabaseClient, townId: number): Promise<Ma
 
 // Saves retrieved meetings to the meetings table (SRS-220.3). Upserts on
 // (town_id, source_meeting_id) so a repeat run updates instead of adding rows.
-// Omitted values are stored as null (SRS-220.4). Returns the number of rows upserted.
-// Recording links are not stored here: SourceMeeting has no recording field and Salem's provides_recordings is FALSE (SRS-220.10).
+// Omitted values are stored as null (SRS-220.4). is_canceled is written from the source's own
+// mark (SRS-221.2). Returns the number of rows upserted.
+// Recording links are not stored here: runTownRetrieval stores them separately (saveRecordings), only for a town whose provides_recordings is true (SRS-220.10).
 export async function saveMeetings(
   supabase: SupabaseClient,
   town: RetrievalTown,
@@ -111,6 +95,11 @@ export async function saveMeetings(
     location: meeting.location,
     online_link: meeting.onlineLink,
     source_url: meeting.sourceUrl,
+    // True only when the source marks this meeting canceled (SRS-221.2). It is
+    // written with every listed meeting, so a meeting the source stops marking goes
+    // back to false. A meeting missing from the listing is not in these rows, so it
+    // is never changed here: being missing does not cancel it (SRS-221.3).
+    is_canceled: meeting.isCanceled === true,
     // Listed again, so it is no longer "no longer listed" (defect #498).
     unlisted_at: null,
   }));

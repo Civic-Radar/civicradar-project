@@ -18,7 +18,7 @@ const db = vi.hoisted(() => ({
 
 vi.mock('../../lib/supabase', () => {
   const COLUMNS: Record<string, string[]> = {
-    user_followed_towns: ['user_id', 'town_id'],
+    effective_followed_towns: ['user_id', 'town_id'],
     documents: [
       'document_id', 'meeting_id', 'town_id', 'source_file_id', 'title', 'document_type', 'source_url',
       'storage_path', 'mime_type', 'file_size_bytes', 'file_sha256', 'retrieved_at', 'baselined_at',
@@ -46,6 +46,7 @@ vi.mock('../../lib/supabase', () => {
     columns: string[] | null;
     filters: { kind: 'eq' | 'in'; column: string; value: unknown }[];
     orders: Order[];
+    range?: [number, number];
   };
 
   function requireColumn(table: string, column: unknown): string {
@@ -103,9 +104,11 @@ vi.mock('../../lib/supabase', () => {
       }
     }
 
+    // Bug 1109: the rows of one block, as the database returns them for a range.
+    const block = query.range ? rows.slice(query.range[0], query.range[1] + 1) : rows;
     const columns = query.columns;
     return {
-      data: rows.map((row) => Object.fromEntries(columns.map((column) => [column, row[column]]))),
+      data: block.map((row) => Object.fromEntries(columns.map((column) => [column, row[column]]))),
       error: null,
     };
   }
@@ -149,12 +152,18 @@ vi.mock('../../lib/supabase', () => {
         query.orders.push({ column: requireColumn(table, args[0]), ascending: options?.ascending ?? true });
         return builder;
       },
+      range(...args: unknown[]) {
+        record('range', args);
+        if (!query.columns) throw new Error(`${table}: range() before select()`);
+        query.range = [Number(args[0]), Number(args[1])];
+        return builder;
+      },
       then(resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) {
         return Promise.resolve().then(() => run(query)).then(resolve, reject);
       },
     };
 
-    // Any other method (insert, update, upsert, delete, limit, range, ...) throws.
+    // Any other method (insert, update, upsert, delete, limit, ...) throws.
     const builder: unknown = new Proxy(target, {
       get(t, key, receiver) {
         if (typeof key === 'string' && !(key in t)) {
@@ -192,9 +201,9 @@ const BOTH_USER = 'user-789'; // token "both-token", follows both towns
 
 const SELECTED_FOLLOWS = 'town_id';
 const SELECTED_DOCUMENTS = 'document_id, title, town_id, meeting_id, retrieved_at, summary_status, document_type';
-const SELECTED_MEETINGS = 'meeting_id, start_at';
+const SELECTED_MEETINGS = 'meeting_id, start_at, body_id, source_body_name';
 const RETURNED_KEYS = [
-  'document_id', 'document_type', 'meeting_id', 'meeting_start_at', 'meeting_time_zone', 'retrieved_at', 'summary_status',
+  'body_name', 'document_id', 'document_type', 'meeting_id', 'meeting_start_at', 'meeting_time_zone', 'retrieved_at', 'summary_status',
   'title', 'town_id', 'town_name',
 ];
 const TOWN_NAMES: Record<number, string> = { [SALEM]: 'Town A', [BROOKLINE]: 'Town B' };
@@ -267,7 +276,7 @@ function listed(id: number) {
   const meeting_start_at = STORED_MEETINGS.find((meeting) => meeting.meeting_id === meeting_id)?.start_at ?? null;
   return {
     document_id, title, town_id, meeting_id, retrieved_at, summary_status, document_type,
-    town_name: TOWN_NAMES[town_id as number], meeting_start_at, meeting_time_zone: 'America/New_York',
+    town_name: TOWN_NAMES[town_id as number], meeting_start_at, meeting_time_zone: 'America/New_York', body_name: null,
   };
 }
 
@@ -349,8 +358,8 @@ describe('GET /api/documents: which documents are listed (SRS-201.1)', () => {
     expect(await response.json()).toEqual({ documents: [], follows_towns: false });
     expect(callsTo('documents')).toEqual([]);
     expect(db.calls.map((call) => `${call.table}.${call.method}`)).toEqual([
-      'user_followed_towns.select',
-      'user_followed_towns.eq',
+      'effective_followed_towns.select',
+      'effective_followed_towns.eq',
     ]);
   });
 
@@ -364,7 +373,7 @@ describe('GET /api/documents: which documents are listed (SRS-201.1)', () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ documents: ids.map(listed), follows_towns: true });
-    expect(callsTo('user_followed_towns', 'eq')[0].args).toEqual(['user_id', userId]);
+    expect(callsTo('effective_followed_towns', 'eq')[0].args).toEqual(['user_id', userId]);
   });
 
   it('ignores a user_id in the query string', async () => {
@@ -374,8 +383,8 @@ describe('GET /api/documents: which documents are listed (SRS-201.1)', () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ documents: TOWN_A_IDS.map(listed), follows_towns: true });
-    expect(callsTo('user_followed_towns', 'eq')).toEqual([
-      { table: 'user_followed_towns', method: 'eq', args: ['user_id', USER] },
+    expect(callsTo('effective_followed_towns', 'eq')).toEqual([
+      { table: 'effective_followed_towns', method: 'eq', args: ['user_id', USER] },
     ]);
   });
 });
@@ -387,19 +396,22 @@ describe('GET /api/documents: what the route asks the database', () => {
     await list();
 
     expect(db.calls.map((call) => `${call.table}.${call.method}`)).toEqual([
-      'user_followed_towns.select',
-      'user_followed_towns.eq',
+      'effective_followed_towns.select',
+      'effective_followed_towns.eq',
       'documents.select',
       'documents.in',
       'documents.order',
       'documents.order',
+      'documents.range',
       'towns.select',
       'towns.in',
       'meetings.select',
       'meetings.in',
+      'meetings.order',
+      'meetings.range',
     ]);
-    expect(callsTo('user_followed_towns', 'select')[0].args).toEqual([SELECTED_FOLLOWS]);
-    expect(callsTo('user_followed_towns', 'eq')[0].args).toEqual(['user_id', USER]);
+    expect(callsTo('effective_followed_towns', 'select')[0].args).toEqual([SELECTED_FOLLOWS]);
+    expect(callsTo('effective_followed_towns', 'eq')[0].args).toEqual(['user_id', USER]);
     expect(callsTo('documents', 'select')[0].args).toEqual([SELECTED_DOCUMENTS]);
     expect(callsTo('meetings', 'select')[0].args).toEqual([SELECTED_MEETINGS]);
   });
@@ -525,7 +537,7 @@ describe('GET /api/documents: signed out and configuration', () => {
 describe('GET /api/documents: read errors', () => {
   it('returns a fixed message, not the database error, and skips documents when the follows read fails', async () => {
     follow(USER, SALEM);
-    db.failures.user_followed_towns = dbError;
+    db.failures.effective_followed_towns = dbError;
 
     const response = await list();
     const text = await response.text();
@@ -534,7 +546,7 @@ describe('GET /api/documents: read errors', () => {
     expect(JSON.parse(text)).toEqual({ error: LOAD_ERROR });
     expect(text).not.toContain(dbError.message);
     expect(text).not.toContain('42P01');
-    expect(callsTo('user_followed_towns', 'select')).toHaveLength(1);
+    expect(callsTo('effective_followed_towns', 'select')).toHaveLength(1);
     expect(callsTo('documents')).toEqual([]);
   });
 
@@ -549,7 +561,7 @@ describe('GET /api/documents: read errors', () => {
     expect(JSON.parse(text)).toEqual({ error: LOAD_ERROR });
     expect(text).not.toContain(dbError.message);
     expect(text).not.toContain('42P01');
-    expect(callsTo('user_followed_towns', 'select')).toHaveLength(1);
+    expect(callsTo('effective_followed_towns', 'select')).toHaveLength(1);
     expect(callsTo('documents', 'select')).toHaveLength(1);
   });
 
@@ -568,7 +580,7 @@ describe('GET /api/documents: read errors', () => {
 });
 
 // The stand-in refuses what the route must not do. These prove the guards are live,
-// so a later change to the route (a write, limit/range pagination, a read of another
+// so a later change to the route (a write, a limit, a read of another
 // table, an unordered or empty-list query) fails a test and needs a deliberate update.
 describe('stand-in guard rails', () => {
   const client = () => getSupabaseClient()!;
@@ -577,7 +589,7 @@ describe('stand-in guard rails', () => {
     expect(() => client().from('summary_attempts')).toThrow(/no table summary_attempts/);
   });
 
-  it.each(['insert', 'update', 'upsert', 'delete', 'limit', 'range'])('refuses .%s()', (method) => {
+  it.each(['insert', 'update', 'upsert', 'delete', 'limit'])('refuses .%s()', (method) => {
     const builder = client().from('documents') as unknown as Record<string, unknown>;
     expect(() => builder[method]).toThrow(/does not model/);
   });

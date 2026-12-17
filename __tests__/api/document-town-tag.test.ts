@@ -35,7 +35,7 @@ vi.mock('../../app/(app)/documents/useDocuments', () => ({
 vi.mock('../../lib/supabase', () => {
   function from(table: string) {
     const tables: Record<string, Row[]> = {
-      user_followed_towns: db.follows,
+      effective_followed_towns: db.follows,
       documents: db.documents,
       towns: db.towns,
       meetings: db.meetings,
@@ -46,6 +46,10 @@ vi.mock('../../lib/supabase', () => {
     let columns: string[] | null = null;
     const filters: { kind: 'eq' | 'in'; column: string; value: unknown }[] = [];
     const record = (method: string, args: unknown[]) => db.calls.push({ table, method, args });
+
+    let rangeFrom = 0;
+
+    let rangeTo = Infinity;
 
     const builder: unknown = {
       select(selected: string) {
@@ -67,6 +71,7 @@ vi.mock('../../lib/supabase', () => {
         record('order', args);
         return builder;
       },
+      range(from: number, to: number) { rangeFrom = from; rangeTo = to; return builder; },
       then(resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) {
         return Promise.resolve()
           .then(() => {
@@ -83,7 +88,7 @@ vi.mock('../../lib/supabase', () => {
                 ),
               )
               .map((row) => Object.fromEntries(picked.map((column) => [column, row[column]])));
-            return { data, error: null };
+            return { data: data.slice(rangeFrom, rangeTo + 1), error: null };
           })
           .then(resolve, reject);
       },
@@ -175,8 +180,8 @@ describe('GET /api/documents: town name on each entry (SRS-212.1)', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       documents: [
-        { document_id: 102, meeting_id: 1102, town_id: TOWN_A, title: 'Document 102', retrieved_at: '2026-10-05T12:00:00+00:00', summary_status: 'Complete', document_type: 'Agenda', town_name: 'Town A', meeting_start_at: '2026-10-05T16:00:00+00:00', meeting_time_zone: 'America/New_York' },
-        { document_id: 101, meeting_id: 1101, town_id: TOWN_A, title: 'Document 101', retrieved_at: '2026-09-01T12:00:00+00:00', summary_status: 'Complete', document_type: 'Agenda', town_name: 'Town A', meeting_start_at: null, meeting_time_zone: 'America/New_York' },
+        { document_id: 102, meeting_id: 1102, town_id: TOWN_A, title: 'Document 102', retrieved_at: '2026-10-05T12:00:00+00:00', summary_status: 'Complete', document_type: 'Agenda', town_name: 'Town A', meeting_start_at: '2026-10-05T16:00:00+00:00', meeting_time_zone: 'America/New_York', body_name: null },
+        { document_id: 101, meeting_id: 1101, town_id: TOWN_A, title: 'Document 101', retrieved_at: '2026-09-01T12:00:00+00:00', summary_status: 'Complete', document_type: 'Agenda', town_name: 'Town A', meeting_start_at: null, meeting_time_zone: 'America/New_York', body_name: null },
       ],
       follows_towns: true,
     });
@@ -240,7 +245,7 @@ describe('GET /api/documents: town name on each entry (SRS-212.1)', () => {
 function entry(document_id: number, title: string, town_name: string | null): DocumentListEntry {
   return {
     document_id, title, town_id: 1, meeting_id: 9, retrieved_at: '2026-10-01T12:00:00+00:00', summary_status: 'Complete',
-    document_type: 'Agenda', town_name, meeting_start_at: '2026-10-01T16:00:00+00:00', meeting_time_zone: 'America/New_York',
+    document_type: 'Agenda', town_name, meeting_start_at: '2026-10-01T16:00:00+00:00', meeting_time_zone: 'America/New_York', body_name: null,
   };
 }
 

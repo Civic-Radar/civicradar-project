@@ -74,6 +74,9 @@ BEGIN
 
   INSERT INTO source_checks (town_id, started_at, ended_at, changes_found)
     VALUES (test_town, '2026-11-01 09:59+00', '2026-11-01 10:05+00', true) RETURNING check_id INTO c;
+  -- The town's recordings were read in this first check (SRS-220.10): later
+  -- recordings are announced, but none existed yet.
+  INSERT INTO source_check_collections (check_id, collection, result) VALUES (c, 'Recordings', 'Complete');
   PERFORM process_successful_check(c);
 
   -- 1. The first retrieval is quiet: no updates and no alerts for the existing
@@ -85,6 +88,11 @@ BEGIN
   IF (SELECT count(*) FROM documents WHERE meeting_id = m AND document_type IN ('Agenda', 'Minutes') AND baselined_at IS NOT NULL) <> 2 THEN
     RAISE EXCEPTION 'CHECK FAILED: The first retrieval''s agenda and minutes join the baseline';
   END IF;
+
+  -- SRS-407.4: suppressing emails must not suppress in-app alerts.
+  INSERT INTO email_preferences (user_id, upcoming_delivery, materials_delivery, records_delivery, delivery_state, paused_until)
+    VALUES (alice, 'Both', 'Both', 'Both', 'Off', NULL),
+           (bob, 'Both', 'Both', 'Both', 'Paused', now() + interval '1 day');
 
   -- Check 2 finds a new attachment, a new agenda item, and a recording on the
   -- meeting, plus a meeting it sees for the first time, with its own agenda.
@@ -124,6 +132,10 @@ BEGIN
   -- 3. Each relevant resident gets one alert per update: Alice (follows the
   -- meeting), Bob (town + Housing), Erin (both ways, still once each).
   FOR r IN SELECT u.who, u.id FROM (VALUES ('Alice', alice), ('Bob', bob), ('Erin', erin)) AS u(who, id) LOOP
+    IF NOT EXISTS (SELECT 1 FROM list_user_alerts(r.id)
+                   WHERE meeting_id = m AND update_type = 'Document published' AND new_value = 'Budget Attachment') THEN
+      RAISE EXCEPTION 'CHECK FAILED: % should see the new document regardless of email delivery (SRS-407.4)', r.who;
+    END IF;
     SELECT count(*) INTO n FROM user_alerts WHERE user_id = r.id AND meeting_id = m;
     IF n <> 3 THEN
       RAISE EXCEPTION 'CHECK FAILED: % gets one alert for each of the 3 updates (got %)', r.who, n;

@@ -63,7 +63,7 @@ describe('notificationSummary (SRS-405.7)', () => {
   it('matches the number of unseen alerts on the Alerts page', () => {
     const rows = [base, startChange, seen, pastUpcoming, upcoming];
     const html = renderToStaticMarkup(React.createElement(AlertCards, { alerts: describeAlerts(rows), now: NOW }));
-    const onPage = (html.match(/id="alert-/g) ?? []).length - 1; // every listed alert has an anchor; one is seen
+    const onPage = (html.match(/id="alert-/g) ?? []).length; // seen alerts are excluded by default
     expect(summarize(rows).count).toBe(onPage);
   });
 
@@ -105,9 +105,9 @@ describe('badgeText (SRS-405.7)', () => {
 
 describe('Alerts page anchors (SRS-405.7)', () => {
   it('gives every alert, seen or not, its own anchor that the bell links to', () => {
-    const html = renderToStaticMarkup(React.createElement(AlertCards, { alerts: describeAlerts([base, seen]), now: NOW }));
+    const html = renderToStaticMarkup(React.createElement(AlertCards, { alerts: describeAlerts([base, seen]), now: NOW, initialTarget: seen.alert_id }));
     expect(html).toContain(`id="${alertHref(1).split('#')[1]}"`);
-    expect(html).toContain('id="alert-3"'); // inside the folded "already seen" section
+    expect(html).toContain('id="alert-3"'); // the bell opens seen updates too
   });
 });
 

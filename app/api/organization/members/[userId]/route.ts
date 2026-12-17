@@ -11,6 +11,7 @@ import {
   hasMemberManagementPermission,
   type PermissionLevel,
 } from '../../../../../lib/organizations';
+import { recordActivity } from '../../../../../lib/activity';
 
 // SRS-103.2: an organization administrator assigns a member a new permission level.
 const SAVE_ERROR = 'The permission level could not be saved. Please try again.';
@@ -55,11 +56,19 @@ export async function PATCH(request: Request, { params }: { params: { userId: st
     .maybeSingle();
   if (error || !data) return Response.json({ error: SAVE_ERROR }, { status: 500 });
 
+  // SRS-105.1: the member whose permission level changed gets a permission change in their activity history.
+  if (target.permission_level !== level) await recordActivity(supabase!, target.user_id, 'Permission change');
+
   return Response.json({ member: { ...target, permission_level: level } }, { status: 200 });
 }
 
 // SRS-103.3: an organization administrator removes a member. Anyone else is
 // denied and the member list is unchanged.
+// SRS-108.4: removing the membership row is all it takes for the organization's
+// shared towns and topics to stop applying to the member, because followed towns
+// and topics are worked out from the current membership on every request
+// (effective_followed_towns and _topics, getMemberSharedIds). The member's own
+// follows are separate rows and are not touched.
 export async function DELETE(request: Request, { params }: { params: { userId: string } }) {
   const token = getToken(request);
   if (!token) return Response.json({ error: 'Unauthorized' }, { status: 401 });

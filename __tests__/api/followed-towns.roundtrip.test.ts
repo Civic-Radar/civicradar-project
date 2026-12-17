@@ -53,6 +53,12 @@ vi.mock('../../lib/supabase', () => {
       return { data: rows, error: null };
     }
 
+    // SRS-108.3: no resident here belongs to an organization, so none has shared towns.
+    if (shape === 'organization_members.select(eq)') {
+      if (first.args[0] !== 'user_id') unsupported(table, query);
+      return { data: [], error: null };
+    }
+
     if (shape === 'user_accounts.upsert()') {
       if (!sameOptions({ onConflict: 'user_id', ignoreDuplicates: true })) unsupported(table, query);
       const row = query.payload as AccountRow;
@@ -173,8 +179,8 @@ describe('Followed towns round trip (SRS-401.6)', () => {
     await save(RESIDENT_1, [TOWN_B]);
 
     expect(await reload(RESIDENT_1)).toEqual([
-      { town_id: TOWN_B, name: 'Brookline', followed: true },
-      { town_id: TOWN_A, name: 'Salem', followed: false },
+      { town_id: TOWN_B, name: 'Brookline', followed: true , shared: false },
+      { town_id: TOWN_A, name: 'Salem', followed: false , shared: false },
     ]);
   });
 
@@ -217,8 +223,8 @@ describe('Town choices display (SRS-401.7)', () => {
     follow('resident-1', 'one@example.com', TOWN_A);
 
     expect(await reload(RESIDENT_1)).toEqual([
-      { town_id: TOWN_B, name: 'Brookline', followed: false },
-      { town_id: TOWN_A, name: 'Salem', followed: true },
+      { town_id: TOWN_B, name: 'Brookline', followed: false , shared: false },
+      { town_id: TOWN_A, name: 'Salem', followed: true , shared: false },
     ]);
   });
 
@@ -227,8 +233,8 @@ describe('Town choices display (SRS-401.7)', () => {
     follow('resident-2', 'two@example.com', TOWN_B);
 
     expect(await reload(RESIDENT_1)).toEqual([
-      { town_id: TOWN_B, name: 'Brookline', followed: false },
-      { town_id: TOWN_A, name: 'Salem', followed: true },
+      { town_id: TOWN_B, name: 'Brookline', followed: false , shared: false },
+      { town_id: TOWN_A, name: 'Salem', followed: true , shared: false },
     ]);
   });
 });

@@ -64,16 +64,50 @@ export default function DocumentsPage() {
       ? documentsMatchingTitle(documentsOfType(state.documents, selectedType), titleSearch.submittedTerm)
       : [];
 
+  // The type filter and title search show with a document list, never with the setup message (SRS-201.3).
+  const showFilters = state.status === 'loaded' && !(scope === 'followed' && !state.followsTowns);
+
   return (
     <main className="min-w-0 flex-1 p-4 text-fg sm:p-8">
       <p className="mb-3 text-xs font-semibold uppercase tracking-[0.17em] text-accent">The public record</p>
       <h1 className="font-display text-4xl font-normal leading-tight tracking-tight sm:text-5xl">Documents</h1>
       <p className="mt-3 text-sm text-fg-muted">A little more context for the decisions happening around you.</p>
 
+      {/* The same layout as the Meetings page: the dropdown first, the two scope buttons
+          under it, then the count line. The filters show once there are documents to filter. */}
+      {showFilters ? (
+        <div className="mt-8 flex flex-wrap gap-3">
+          <label className="w-full sm:w-64">
+            <span className="sr-only">Document type</span>
+            <select
+              value={selectedType}
+              onChange={(event) => setSelectedType(event.target.value)}
+              className="min-h-11 w-full rounded-md border border-line bg-card px-3 text-fg"
+            >
+              <option value="">All documents</option>
+              {DOCUMENT_TYPES.map((type) => (
+                <option key={type} value={type}>{type}</option>
+              ))}
+            </select>
+          </label>
+          {/* SRS-216.1: the Search by title field, above the count and the list. */}
+          <TitleSearch
+            query={titleSearch.query}
+            onQueryChange={titleSearch.type}
+            onSubmit={titleSearch.submit}
+            searchActive={titleSearch.submittedTerm !== ''}
+            onClear={titleSearch.clear}
+          />
+        </div>
+      ) : state.status === 'loading' ? (
+        // Holds the filter row's place while a scope loads, so the scope buttons never move when one is chosen.
+        <div className="mt-8 h-12" aria-hidden="true" />
+      ) : null}
+
       {/* SRS-213.1: the scope control shows for every signed-in user, including one who
           follows zero towns, so it sits above the setup message and the list. */}
       {state.status !== 'signedOut' ? (
-        <div className="mt-8">
+        <div className={showFilters || state.status === 'loading' ? 'mt-4' : 'mt-8'}>
           <ScopeControl scope={scope} onScopeChange={setScope} />
         </div>
       ) : null}
@@ -100,31 +134,7 @@ export default function DocumentsPage() {
         </section>
       ) : (
         <>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <label className="w-full sm:w-64">
-              <span className="sr-only">Document type</span>
-              <select
-                value={selectedType}
-                onChange={(event) => setSelectedType(event.target.value)}
-                className="min-h-11 w-full rounded-md border border-line bg-card px-3 text-fg"
-              >
-                <option value="">All documents</option>
-                {DOCUMENT_TYPES.map((type) => (
-                  <option key={type} value={type}>{type}</option>
-                ))}
-              </select>
-            </label>
-            {/* SRS-216.1: the Search by title field, above the count and the list. */}
-            <TitleSearch
-              query={titleSearch.query}
-              onQueryChange={titleSearch.type}
-              onSubmit={titleSearch.submit}
-              searchActive={titleSearch.submittedTerm !== ''}
-              onClear={titleSearch.clear}
-            />
-          </div>
-
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-2 text-sm text-fg-muted">
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-2 pt-2 text-sm text-fg-muted">
             {/* SRS-219.1 and SRS-219.2: "Showing M of N documents" while a title search is active. */}
             <p>{documentCountText(documents.length, state.documents.length, titleSearch.submittedTerm !== '')}</p>
             {/* GET /api/documents lists the documents by meeting date, newest first (SRS-209.1), and the page keeps that order.
@@ -151,30 +161,31 @@ export default function DocumentsPage() {
             </p>
           ) : null}
 
-          <ul className="mt-3 divide-y divide-line overflow-hidden rounded-xl border border-line bg-card empty:border-0">
+          <ul className="mt-4 divide-y divide-line overflow-hidden rounded-xl border border-line bg-card empty:border-0">
             {documents.map((doc) => (
               <li
                 key={doc.document_id}
-                className="relative flex min-h-[88px] items-center gap-3 break-words p-4 transition-colors hover:bg-raised md:gap-4 md:px-6 md:py-5"
+                className="relative flex min-h-[124px] items-center gap-4 break-words p-4 transition-colors hover:bg-raised md:gap-5 md:px-7 md:py-6"
               >
                 <div
-                  className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-lg ${TILE_CLASS[doc.document_type] ?? TILE_CLASS.Other}`}
+                  className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-lg ${TILE_CLASS[doc.document_type] ?? TILE_CLASS.Other}`}
                   aria-hidden="true"
                 >
-                  <FileText className="h-5 w-5" />
+                  <FileText className="h-6 w-6" strokeWidth={1.75} />
                 </div>
                 <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
                   <div className="min-w-0 sm:flex-1">
                     {/* The link covers the whole row, so the row opens the document (SRS-203.1). */}
                     <Link
                       href={`/documents/${doc.document_id}`}
-                      className="font-semibold leading-relaxed text-fg after:absolute after:inset-0 hover:text-accent focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent"
+                      className="text-base font-semibold leading-relaxed text-fg after:absolute after:inset-0 hover:text-accent focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent"
                     >
                       {doc.title}
                     </Link>
                     <p className="mt-1 text-sm text-fg-muted">
-                      {/* SRS-202.2: MM/DD/YYYY in the town's time zone, so every viewer sees the same date. */}
-                      {[doc.document_type, doc.town_name, meetingDateLabel(doc.meeting_start_at, doc.meeting_time_zone)].filter(Boolean).join(' · ')}
+                      {/* SRS-202.4: the governing body, with no placeholder when the meeting has none.
+                          SRS-202.2: MM/DD/YYYY in the town's time zone, so every viewer sees the same date. */}
+                      {[doc.document_type, doc.body_name, doc.town_name, meetingDateLabel(doc.meeting_start_at, doc.meeting_time_zone)].filter(Boolean).join(' · ')}
                     </p>
                     {/* SRS-215.1: time since retrieval, in minutes, hours or days. */}
                     <p className="mt-0.5 text-xs text-fg-subtle">{retrievedAgo(doc.retrieved_at)}</p>

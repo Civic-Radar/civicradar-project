@@ -1,3 +1,4 @@
+import { requestVerification } from '../../../../lib/verificationLinks';
 import { getSupabaseClient } from '../../../../lib/supabase';
 import { registerErrorMessage, unexpectedErrorMessage } from '../../../../lib/authErrors';
 
@@ -16,13 +17,17 @@ export async function POST(request: Request) {
       return Response.json({ error: 'Supabase credentials are not configured.' }, { status: 500 });
     }
 
-    const { data, error } = await supabase.auth.admin.createUser({ email, password, email_confirm: true });
+    const { data, error } = await supabase.auth.admin.createUser({ email, password, email_confirm: false, app_metadata: { requires_email_verification: true } });
 
     if (error) {
       return Response.json({ error: registerErrorMessage(error) }, { status: 400 });
     }
 
-    return Response.json({ user: data?.user ?? null }, { status: 201 });
+    const user = data.user;
+    const verificationSent = user?.email && user.id
+      ? await requestVerification(supabase, user.email, user.id)
+      : false;
+    return Response.json({ user, verificationSent }, { status: 201 });
   } catch (error: unknown) {
     return Response.json({ error: unexpectedErrorMessage('Sign-up', error) }, { status: 500 });
   }

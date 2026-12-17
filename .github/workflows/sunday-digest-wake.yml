@@ -1,0 +1,41 @@
+name: Sunday digest wake
+
+# SRS-408.1, SRS-NFR-3. The site sleeps when idle, and the weekly digest job
+# runs only while it is awake. Every Sunday evening this loads the sign-in page
+# every 10 minutes from before 6:00 PM Eastern until after 6:00 PM Pacific
+# (standard and daylight time), so US digests go out within minutes of 6:00 PM.
+# A digest in another time zone goes out the next time the site is awake, within
+# a day. It only wakes the site: no secret is sent and nothing is started.
+on:
+  schedule:
+    - cron: '*/10 21-23 * * 0' # Sunday 21:00-23:50 UTC
+    - cron: '*/10 0-2 * * 1' # Monday 00:00-02:50 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wake:
+    name: Wake the site
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      # The site address with no trailing slash (the scheduled check's secret).
+      SITE_URL: ${{ secrets.RETRIEVAL_SCHEDULE_URL }}
+    steps:
+      - name: Load the sign-in page
+        run: |
+          if [ -z "$SITE_URL" ]; then
+            echo "The RETRIEVAL_SCHEDULE_URL repository secret is not set."
+            exit 1
+          fi
+          for try in 1 2 3 4 5 6; do
+            if curl --fail --silent --show-error --output /dev/null --max-time 60 "$SITE_URL/login"; then
+              echo "The site answered on try $try."
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "The site did not answer after 6 tries."
+          exit 1

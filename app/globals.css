@@ -52,6 +52,110 @@
   --color-info-vivid: 102 123 145; /* info #667b91 */
 }
 
+/* Dark mode (team add-on, YA): the same tokens, swapped when <html> has
+   data-theme="dark" (lib/theme.ts, ThemeToggle). Backgrounds go to deep forest
+   greens; text goes light. Filled accent backgrounds (buttons, active tabs)
+   stay a mid green under light text, while accent text is lifted to a light
+   green below so it stays readable on dark cards. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-surface: 16 24 20; /* #101814 */
+  --color-card: 24 35 29; /* #18231d */
+  --color-raised: 32 46 38; /* #202e26 */
+  --color-line: 45 62 52; /* #2d3e34 */
+  --color-line-strong: 66 86 74; /* #42564a */
+  --color-fg-faint: 132 148 137;
+  --color-fg-subtle: 140 156 145;
+  --color-fg-muted: 170 184 173; /* #aab8ad */
+  --color-fg-soft: 225 233 224;
+  --color-fg: 232 239 230; /* #e8efe6 */
+  --color-backdrop: 0 0 0;
+  --color-on-dark: 244 246 234;
+
+  --color-accent-soft: 160 208 154; /* text: #a0d09a */
+  --color-accent: 84 135 90; /* #54875a */
+  --color-accent-strong: 61 107 71; /* #3d6b47, under light text */
+  --color-accent-vivid: 120 176 120;
+  --color-accent-line: 96 150 100;
+  --color-accent-wash: 34 54 41; /* #223629 */
+  --color-lime: 196 222 140;
+
+  --color-sidebar: 22 40 31; /* #16281f, a step greener than the page */
+  --color-sidebar-muted: 160 180 165;
+  --color-sidebar-icon: 120 176 120;
+  --color-sidebar-active: 42 68 53;
+
+  --color-danger-soft: 236 145 134; /* text: #ec9186 */
+  --color-danger: 236 145 134;
+  --color-danger-vivid: 178 82 74; /* under light text */
+  --color-danger-line: 200 98 90;
+  --color-danger-wash: 58 33 31;
+  --color-warning-soft: 226 186 112;
+  --color-warning: 226 186 112;
+  --color-warning-vivid: 226 186 112;
+  --color-info-soft: 160 182 206;
+  --color-info-vivid: 160 182 206;
+}
+
+/* Accent used as text (links, labels, badges) reads as light green in dark mode. */
+:root[data-theme='dark'] .text-accent,
+:root[data-theme='dark'] .text-accent-strong,
+:root[data-theme='dark'] .hover\:text-accent:hover,
+:root[data-theme='dark'] .group:hover .group-hover\:text-accent {
+  color: rgb(160 208 154);
+}
+
+/* Search highlights: lime would glare behind light text. */
+:root[data-theme='dark'] ::highlight(search-match) {
+  background-color: rgb(var(--color-accent-strong));
+  color: rgb(var(--color-on-dark));
+}
+
+/* Topic colors (lib/topicColors.ts): each topic's tag has its own color.
+   Every background and text pair passes WCAG AA for small text, in both themes. */
+.topic-rust { background-color: #f8e6dc; color: #8a3b17; }
+.topic-dot-rust { background-color: #8a3b17; }
+.topic-blue { background-color: #e1ecf7; color: #1d4f86; }
+.topic-dot-blue { background-color: #1d4f86; }
+.topic-ochre { background-color: #f6ecd2; color: #6e4b0c; }
+.topic-dot-ochre { background-color: #6e4b0c; }
+.topic-moss { background-color: #e4eedb; color: #3d5a1e; }
+.topic-dot-moss { background-color: #3d5a1e; }
+.topic-teal { background-color: #dcefeb; color: #135c52; }
+.topic-dot-teal { background-color: #135c52; }
+.topic-rose { background-color: #f7e0e3; color: #8e2236; }
+.topic-dot-rose { background-color: #8e2236; }
+.topic-violet { background-color: #ebe4f5; color: #5b3a8c; }
+.topic-dot-violet { background-color: #5b3a8c; }
+.topic-slate { background-color: #e5e8ee; color: #374459; }
+.topic-dot-slate { background-color: #374459; }
+:root[data-theme='dark'] .topic-rust { background-color: #3d2419; color: #f2b89a; }
+:root[data-theme='dark'] .topic-dot-rust { background-color: #f2b89a; }
+:root[data-theme='dark'] .topic-blue { background-color: #1b2d42; color: #a9cbf0; }
+:root[data-theme='dark'] .topic-dot-blue { background-color: #a9cbf0; }
+:root[data-theme='dark'] .topic-ochre { background-color: #3a2f17; color: #ecd08f; }
+:root[data-theme='dark'] .topic-dot-ochre { background-color: #ecd08f; }
+:root[data-theme='dark'] .topic-moss { background-color: #26331c; color: #bfdba0; }
+:root[data-theme='dark'] .topic-dot-moss { background-color: #bfdba0; }
+:root[data-theme='dark'] .topic-teal { background-color: #163631; color: #94dccf; }
+:root[data-theme='dark'] .topic-dot-teal { background-color: #94dccf; }
+:root[data-theme='dark'] .topic-rose { background-color: #3d1d23; color: #f3a9b5; }
+:root[data-theme='dark'] .topic-dot-rose { background-color: #f3a9b5; }
+:root[data-theme='dark'] .topic-violet { background-color: #2e2440; color: #cdb8ef; }
+:root[data-theme='dark'] .topic-dot-violet { background-color: #cdb8ef; }
+:root[data-theme='dark'] .topic-slate { background-color: #262c36; color: #c3cbd9; }
+:root[data-theme='dark'] .topic-dot-slate { background-color: #c3cbd9; }
+
+/* Switching themes fades colors for a moment instead of snapping (applyTheme
+   adds theme-fade for 300ms). Skipped for reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  html.theme-fade body,
+  html.theme-fade body * {
+    transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease, fill 0.25s ease, stroke 0.25s ease !important;
+  }
+}
+
 html, body {
   min-height: 100%;
 }
@@ -161,11 +265,17 @@ body {
 .story-static, .story-static * { animation: none !important; opacity: 1 !important; stroke-dashoffset: 0 !important; }
 .story-static .story-ring { opacity: 0 !important; }
 
+/* Guided tour (Tutorial): each card fades in; the lit-up area glides between items. */
+.tour-card { animation: story-rise 0.3s cubic-bezier(0.3, 0.7, 0.3, 1) both; }
+.tour-spot { transition: top 0.3s ease, left 0.3s ease, width 0.3s ease, height 0.3s ease; }
+
 @media (prefers-reduced-motion: reduce) {
   .leaf-fall, .art-fade-in { animation: none; opacity: 1; }
   .draw-in { animation: none; stroke-dashoffset: 0; }
   .leaf-drop { animation: none; opacity: 0; }
   .leaf-sway { animation: none; }
+  .tour-card { animation: none; }
+  .tour-spot { transition: none; }
   [class*='story-'], [class*='story-'] * { animation: none !important; opacity: 1 !important; stroke-dashoffset: 0 !important; }
   .story-pick { box-shadow: 0 0 0 2px rgb(var(--color-fg)); background: rgb(var(--color-accent-wash)); }
   .story-ring { opacity: 0 !important; }
@@ -175,4 +285,47 @@ body {
    highlight bar (SearchHighlight) is at the bottom, so they never overlap. */
 body:has([data-search-highlight-bar]) [data-election-button] {
   bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 3.75rem);
+}
+
+/* Summary card on the document detail page (DocumentSummary). The SRS checks
+   pin the section's markup, so its top line ("The short version" and, for a
+   Complete summary, the AI summary tag) is drawn here instead of in markup. */
+.summary-card {
+  --summary-pad: 1.25rem;
+  position: relative;
+  padding: calc(var(--summary-pad) + 3.5rem) var(--summary-pad) var(--summary-pad);
+}
+@media (min-width: 768px) {
+  .summary-card { --summary-pad: 2rem; }
+}
+.summary-card::before {
+  content: 'The short version';
+  position: absolute;
+  top: var(--summary-pad);
+  left: var(--summary-pad);
+  font-size: 1.25rem;
+  line-height: 2rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: rgb(var(--color-fg));
+}
+@media (min-width: 768px) {
+  .summary-card::before { font-size: 1.5rem; }
+}
+.summary-card-ai::after {
+  content: 'AI summary';
+  position: absolute;
+  top: var(--summary-pad);
+  right: var(--summary-pad);
+  padding: 0.25rem 0.75rem 0.25rem 2rem;
+  border-radius: 0.375rem;
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+  font-weight: 500;
+  color: rgb(var(--color-accent-strong));
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232e533b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z'/%3E%3Cpath d='M20 2v4'/%3E%3Cpath d='M22 4h-4'/%3E%3Ccircle cx='4' cy='20' r='2'/%3E%3C/svg%3E") no-repeat 0.75rem center / 0.875rem, rgb(var(--color-accent-wash));
+}
+:root[data-theme='dark'] .summary-card-ai::after {
+  color: rgb(160 208 154);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a0d09a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z'/%3E%3Cpath d='M20 2v4'/%3E%3Cpath d='M22 4h-4'/%3E%3Ccircle cx='4' cy='20' r='2'/%3E%3C/svg%3E");
 }

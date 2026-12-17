@@ -38,7 +38,7 @@ function documents(count: number, matching: number): DocumentListEntry[] {
     return {
       document_id: id, title: id <= matching ? `Planning Board ${id}` : `City Council ${id}`, town_id: 1, meeting_id: 100 + id,
       retrieved_at: '2026-09-01T12:00:00+00:00', summary_status: 'Complete', document_type: 'Agenda',
-      town_name: 'Salem', meeting_start_at: '2026-09-01T23:00:00+00:00', meeting_time_zone: 'America/New_York',
+      town_name: 'Salem', meeting_start_at: '2026-09-01T23:00:00+00:00', meeting_time_zone: 'America/New_York', body_name: null,
     };
   });
 }

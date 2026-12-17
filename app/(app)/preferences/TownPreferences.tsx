@@ -1,84 +1,40 @@
 'use client';
 
 import { MapPin } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
 import { alertClasses } from '../../components/ui/Alert';
 import { buttonClasses } from '../../components/ui/Button';
 import { cardClasses } from '../../components/ui/Card';
 import SignedOutNotice from '../../components/ui/SignedOutNotice';
+import TownOption, { type TownChoice } from './TownOption';
+import { usePreferenceForm } from './usePreferenceForm';
 
-type Town = { town_id: number; name: string; followed: boolean };
+// SRS-108.3: towns shared by the member's organization are marked and cannot be deselected.
+type Town = TownChoice;
 
 const LOAD_ERROR = 'Your followed towns could not be loaded. Please try again.';
 const SAVE_ERROR = 'Your followed towns could not be saved. Please try again.';
 
 export default function TownPreferences({ onSaved }: { onSaved?: () => void } = {}) {
-  const [token, setToken] = useState<string | null>(null);
-  const [signedOut, setSignedOut] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
-  const [towns, setTowns] = useState<Town[]>([]);
-
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [saveError, setSaveError] = useState('');
-  // Blocks a second save before the disabled button has re-rendered.
-  const saveInFlight = useRef(false);
-
-  useEffect(() => {
-    const stored = localStorage.getItem('access_token');
-    setToken(stored);
-    if (!stored) { setSignedOut(true); setLoading(false); return; }
-    loadTowns(stored);
-  }, []);
-
-  async function loadTowns(accessToken: string) {
-    setLoading(true);
-    setLoadError('');
-    try {
-      const res = await fetch('/api/followed-towns', {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      const data = await res.json();
-      if (res.status === 401) setSignedOut(true);
-      else if (!res.ok) setLoadError(data.error || LOAD_ERROR);
-      else setTowns(data.towns ?? []);
-    } catch {
-      setLoadError(LOAD_ERROR);
-    }
-    setLoading(false);
-  }
+  const form = usePreferenceForm<Town[]>({
+    url: '/api/followed-towns',
+    read: (data) => (data.towns as Town[] | undefined) ?? [],
+    loadError: LOAD_ERROR,
+    saveError: SAVE_ERROR,
+    onSaved,
+  });
+  const { signedOut, loading, loadError, saving, saved, saveError } = form;
+  const towns = form.value ?? [];
 
   function toggleTown(townId: number) {
-    setSaved(false);
-    setSaveError('');
-    setTowns((current) =>
-      current.map((town) => (town.town_id === townId ? { ...town, followed: !town.followed } : town)),
+    form.edit((current) =>
+      current.map((town) => (town.town_id === townId && !town.shared ? { ...town, followed: !town.followed } : town)),
     );
   }
 
-  async function handleSave(event: React.FormEvent<HTMLFormElement>) {
+  function handleSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!token || saveInFlight.current) return;
-    saveInFlight.current = true;
-    setSaving(true);
-    setSaved(false);
-    setSaveError('');
-    try {
-      const res = await fetch('/api/followed-towns', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ town_ids: towns.filter((town) => town.followed).map((town) => town.town_id) }),
-      });
-      const data = await res.json();
-      if (res.status === 401) setSignedOut(true);
-      else if (!res.ok) setSaveError(data.error || SAVE_ERROR);
-      else { setTowns(data.towns ?? []); setSaved(true); onSaved?.(); }
-    } catch {
-      setSaveError(SAVE_ERROR);
-    }
-    saveInFlight.current = false;
-    setSaving(false);
+    // Shared towns stay shared; only the member's own choices are sent.
+    form.save({ town_ids: towns.filter((town) => town.followed && !town.shared).map((town) => town.town_id) });
   }
 
   if (loading) {
@@ -95,7 +51,7 @@ export default function TownPreferences({ onSaved }: { onSaved?: () => void } = 
         <p role="alert" className={alertClasses('error')}>{loadError}</p>
         <button
           type="button"
-          onClick={() => token && loadTowns(token)}
+          onClick={form.reload}
           className={buttonClasses({ variant: 'secondary' })}
         >
           Try again
@@ -119,15 +75,7 @@ export default function TownPreferences({ onSaved }: { onSaved?: () => void } = 
             <ul className="mb-7 flex flex-col gap-2">
               {towns.map((town) => (
                 <li key={town.town_id}>
-                  <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-md border border-line p-3 text-sm text-fg has-[:checked]:border-line-strong has-[:checked]:bg-accent-wash/50">
-                    <input
-                      type="checkbox"
-                      checked={town.followed}
-                      onChange={() => toggleTown(town.town_id)}
-                      className="h-4 w-4 shrink-0 accent-accent-strong"
-                    />
-                    <span className="min-w-0 break-words">{town.name}</span>
-                  </label>
+                  <TownOption town={town} onToggle={toggleTown} />
                 </li>
               ))}
             </ul>

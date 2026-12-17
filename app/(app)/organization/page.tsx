@@ -3,6 +3,7 @@
 // SRS-103.1, KJ, Member permission display
 // SRS-103.2, KJ, Permission assignment
 // SRS-103.3, KJ, Membership change restriction
+// SRS-103.4, KJ, Shared settings restriction
 
 import { useCallback, useEffect, useState } from 'react';
 import { alertClasses } from '../../components/ui/Alert';
@@ -12,6 +13,7 @@ import { cardClasses } from '../../components/ui/Card';
 import PageShell from '../../components/ui/PageShell';
 import SignedOutNotice from '../../components/ui/SignedOutNotice';
 import { inputClasses } from '../../components/ui/TextField';
+import SharedSettings from './SharedSettings';
 
 type PermissionLevel = 'Member' | 'Administrator';
 type Member = { user_id: string; email: string; permission_level: PermissionLevel };
@@ -213,6 +215,8 @@ export default function OrganizationPage() {
           </button>
         </form>
       </section>
+
+      {token ? <SharedSettings token={token} /> : null}
     </PageShell>
   );
 }

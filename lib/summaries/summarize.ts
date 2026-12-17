@@ -50,6 +50,10 @@ The document is attached as a PDF. Some pages may be scanned images, so read tho
 
 export interface SummaryInput {
   pdfBytes: Uint8Array;
+  // A time-limited link to the stored PDF. When set, it is sent in place of
+  // pdfBytes, so a PDF over MAX_PDF_BYTES never has to be encoded into the
+  // request (SRS-204.6).
+  pdfUrl?: string;
   documentType: DocumentType; // documents.document_type
   title: string; // documents.title
   townName: string; // towns.name
@@ -85,7 +89,8 @@ function requireEnv(name: 'SUMMARY_API_KEY' | 'SUMMARY_MODEL'): string {
 }
 
 // Summarizes a stored PDF with the Claude API. The PDF is sent as a document
-// so scanned pages are read too. The provider stays behind this function.
+// so scanned pages are read too, as base64 or, when pdfUrl is set, as a link
+// the API downloads. The provider stays behind this function.
 export async function summarizeDocument(input: SummaryInput): Promise<SummaryResult> {
   const apiKey = requireEnv('SUMMARY_API_KEY');
   const model = requireEnv('SUMMARY_MODEL');
@@ -105,11 +110,13 @@ export async function summarizeDocument(input: SummaryInput): Promise<SummaryRes
         content: [
           {
             type: 'document',
-            source: {
-              type: 'base64',
-              media_type: 'application/pdf',
-              data: Buffer.from(input.pdfBytes).toString('base64'),
-            },
+            source: input.pdfUrl
+              ? { type: 'url', url: input.pdfUrl }
+              : {
+                  type: 'base64',
+                  media_type: 'application/pdf',
+                  data: Buffer.from(input.pdfBytes).toString('base64'),
+                },
           },
           { type: 'text', text: fillUserMessage(input.documentType, input.title, input.townName) },
         ],

@@ -21,19 +21,22 @@ const db = vi.hoisted(() => ({
 vi.mock('../../lib/supabase', () => {
   function from(table: string) {
     db.tablesRead.push(table);
-    const source: Row[] = ({ user_followed_towns: db.follows, documents: db.documents, towns: db.towns, meetings: db.meetings } as Record<string, Row[]>)[table];
+    const source: Row[] = ({ effective_followed_towns: db.follows, documents: db.documents, towns: db.towns, meetings: db.meetings } as Record<string, Row[]>)[table];
     if (!source) throw new Error(`No table ${table}`);
     let columns: string[] = [];
     const filters: ((row: Row) => boolean)[] = [];
+    let rangeFrom = 0;
+    let rangeTo = Infinity;
     const builder = {
       select(list: string) { columns = list.split(',').map((name) => name.trim()); return builder; },
       eq(column: string, value: unknown) { filters.push((row) => row[column] === value); return builder; },
       in(column: string, values: unknown[]) { filters.push((row) => values.includes(row[column])); return builder; },
       order() { return builder; },
+      range(from: number, to: number) { rangeFrom = from; rangeTo = to; return builder; },
       then(resolve: (value: { data: Row[]; error: null }) => unknown) {
         const rows = source.filter((row) => filters.every((keep) => keep(row)));
         return Promise.resolve({
-          data: rows.map((row) => Object.fromEntries(columns.map((column) => [column, row[column] ?? null]))),
+          data: rows.slice(rangeFrom, rangeTo + 1).map((row) => Object.fromEntries(columns.map((column) => [column, row[column] ?? null]))),
           error: null,
         }).then(resolve);
       },
@@ -79,7 +82,7 @@ function entry(id: number): DocumentListEntry {
   return {
     document_id: id, title: `Document ${id}`, town_id: 1, meeting_id: 100 + id, retrieved_at: '2026-09-01T12:00:00+00:00',
     summary_status: 'Complete', document_type: 'Agenda', town_name: 'Salem', meeting_start_at: '2026-09-01T23:00:00+00:00',
-    meeting_time_zone: 'America/New_York',
+    meeting_time_zone: 'America/New_York', body_name: null,
   };
 }
 
@@ -108,7 +111,7 @@ describe('GET /api/documents: follows_towns (SRS-201.3)', () => {
 
     expect(status).toBe(200);
     expect(body).toEqual({ documents: [], follows_towns: false });
-    expect(db.tablesRead).toEqual(['user_followed_towns']);
+    expect(db.tablesRead).toEqual(['effective_followed_towns']);
   });
 
   it('returns follows_towns true for a user who follows one town', async () => {

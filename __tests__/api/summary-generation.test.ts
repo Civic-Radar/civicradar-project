@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { SourceFile, SourceMeeting } from '../../lib/sources/types';
@@ -10,6 +12,7 @@ vi.mock('../../lib/supabase', () => ({
 vi.mock('../../lib/sources/civicclerk', () => ({
   fetchMeetings: vi.fn(),
   fetchMeetingFiles: vi.fn(),
+  fetchMeetingRecordings: vi.fn(),
   fetchAgendaItems: vi.fn(),
   downloadFile: vi.fn(),
 }));
@@ -24,6 +27,8 @@ import { getSupabaseClient } from '../../lib/supabase';
 import { downloadFile, fetchMeetingFiles, fetchMeetings } from '../../lib/sources/civicclerk';
 import { summarizeDocument } from '../../lib/summaries/summarize';
 import { POST } from '../../app/api/retrieval/meetings/route';
+import { GET as getDocument } from '../../app/api/documents/[id]/route';
+import { insertDocument } from '../../lib/retrieval/insertDocument';
 
 const SALEM_TOWN_ID = 1;
 const MEETING_1192_ID = 9;
@@ -190,10 +195,15 @@ function createFakeSupabase() {
 
   function finishSummaryAttempt(args: Row) {
     const keys = Object.keys(args).sort().join(',');
-    if (keys !== 'p_attempt_id,p_outcome,p_summary_text') {
+    // p_failure_reason is optional, as its DEFAULT NULL makes it (SRS-210.4).
+    if (keys !== 'p_attempt_id,p_outcome,p_summary_text' && keys !== 'p_attempt_id,p_failure_reason,p_outcome,p_summary_text') {
       return pgError('PGRST202', 'Could not find the function public.finish_summary_attempt');
     }
     const { p_attempt_id: attemptId, p_outcome: outcome, p_summary_text: text } = args;
+    const failureReason = args.p_failure_reason ?? null;
+    if (outcome === 'Succeeded' && failureReason !== null) {
+      return pgError('22023', 'finish_summary_attempt: a succeeded attempt takes no failure reason');
+    }
     // Worst case: the error details carry the summary text.
     const raise = (message: string) =>
       pgError('22023', `finish_summary_attempt: ${message}`, typeof text === 'string' ? text : null);
@@ -219,6 +229,7 @@ function createFakeSupabase() {
     const savedCount = attempts.length;
     const now = dbNow();
     attempt.outcome = outcome;
+    attempt.failure_reason = failureReason;
     attempt.ended_at = toMs(now) >= toMs(attempt.started_at) ? now : attempt.started_at;
     let result = 'closed';
     if (outcome === 'Succeeded') {
@@ -663,9 +674,9 @@ describe('Summary generation start (SRS-204.1)', () => {
     await vi.waitFor(() => expect(fake.rpcCalls).toHaveLength(3));
     await flushJobs();
 
-    // Each failure records the next attempt, up to 3 (SRS-210.1).
+    // Each failure records the next attempt, up to 3 (SRS-210.1), with its reason (SRS-210.4).
     expect(fake.rpcCalls.map((call) => call.args)).toEqual(
-      [1, 2, 3].map((id) => ({ p_attempt_id: id, p_outcome: 'Failed', p_summary_text: null })),
+      [1, 2, 3].map((id) => ({ p_attempt_id: id, p_outcome: 'Failed', p_summary_text: null, p_failure_reason: 'Summary too long' })),
     );
 
     const attempts = attemptsFor(fake, 31);
@@ -807,7 +818,7 @@ describe('Summary generation start (SRS-204.1)', () => {
     await flushJobs();
 
     expect(fake.rpcCalls.map((call) => call.args)).toEqual(
-      [1, 2, 3].map((id) => ({ p_attempt_id: id, p_outcome: 'Failed', p_summary_text: null })),
+      [1, 2, 3].map((id) => ({ p_attempt_id: id, p_outcome: 'Failed', p_summary_text: null, p_failure_reason: 'AI service error' })),
     );
     expect(attemptsFor(fake, 31)).toEqual([1, 2, 3].map(() => expect.objectContaining({ outcome: 'Failed' })));
     expect(documentRow(fake, 31)).toMatchObject({ summary_status: 'Failed', summary_text: null });
@@ -829,12 +840,151 @@ describe('Summary generation start (SRS-204.1)', () => {
     expect(fake.events).toContain('storage.download documents/1/1166.pdf');
     expect(summarizeDocument).not.toHaveBeenCalled();
     expect(fake.rpcCalls.map((call) => call.args)).toEqual(
-      [1, 2, 3].map((id) => ({ p_attempt_id: id, p_outcome: 'Failed', p_summary_text: null })),
+      [1, 2, 3].map((id) => ({ p_attempt_id: id, p_outcome: 'Failed', p_summary_text: null, p_failure_reason: 'File missing' })),
     );
     expect(attemptsFor(fake, 31)).toEqual([1, 2, 3].map(() => expect.objectContaining({ outcome: 'Failed' })));
     expect(documentRow(fake, 31)).toMatchObject({ summary_status: 'Failed', summary_text: null });
 
     expect(consoleOutput()).toContain('failed at read: missing, attempt closed as Failed');
+  });
+
+  // SRS-204.5: a document's summary status is Pending from the moment it is stored until its summary
+  // is finished. The model call is held open in these tests, so each one reads the document while
+  // generation has started and not finished.
+  describe('Pending status assignment (SRS-204.5)', () => {
+    function openDetail(documentId: number) {
+      return getDocument(
+        new Request(`http://localhost/api/documents/${documentId}`, { headers: { authorization: 'Bearer resident-token' } }),
+        { params: { id: String(documentId) } },
+      );
+    }
+
+    async function detailDocument(documentId: number): Promise<Row> {
+      const response = await openDetail(documentId);
+      expect(response.status).toBe(200);
+      return (await response.json()).document as Row;
+    }
+
+    // Holds every model call open until the test releases it.
+    function holdModel() {
+      const releases: ((result: SummaryResult) => void)[] = [];
+      vi.mocked(summarizeDocument).mockImplementation(() => {
+        fake.events.push('model.call');
+        return new Promise<SummaryResult>((resolve) => releases.push(resolve));
+      });
+      return releases;
+    }
+
+    it('stores a document inserted by retrieval as Pending, with no summary text and no summary time', async () => {
+      holdModel();
+      listFiles([FILE_1166]);
+
+      expect((await runRetrieval()).status).toBe(200);
+
+      expect(documentRow(fake, 31)).toMatchObject({ summary_status: 'Pending', summary_text: null, summary_generated_at: null });
+    });
+
+    it('leaves the status to the table default: the insert sends no summary column', async () => {
+      const inserted: Row[] = [];
+      const supabase = {
+        from: () => ({
+          insert: (row: Row) => (inserted.push(row), { select: () => ({ single: async () => ({ data: { document_id: 1 }, error: null }) }) }),
+        }),
+      } as never;
+
+      await insertDocument(
+        supabase,
+        { meeting_id: MEETING_1192_ID, town_id: SALEM_TOWN_ID },
+        FILE_1166,
+        { storagePath: '1/1166.pdf', mimeType: 'application/pdf', sha256: 'a'.repeat(64), sizeBytes: 10 },
+      );
+
+      expect(Object.keys(inserted[0]).filter((key) => key.startsWith('summary'))).toEqual([]);
+    });
+
+    it('defines the table default as Pending, and allows no other status without text', () => {
+      const schema = readFileSync(join(__dirname, '../../supabase/schema.sql'), 'utf8');
+
+      expect(schema).toMatch(/summary_status VARCHAR\(10\) not null default 'Pending'/);
+      expect(schema).toMatch(/\(summary_status = 'Complete'\) = \(summary_text is not null\)/);
+    });
+
+    it('returns Pending from the detail route while generation has started and not finished', async () => {
+      const releases = holdModel();
+      listFiles([FILE_1166]);
+      expect((await runRetrieval()).status).toBe(200);
+      await vi.waitFor(() => expect(summarizeDocument).toHaveBeenCalledTimes(1));
+
+      const document = await detailDocument(31);
+
+      expect(attemptsFor(fake, 31)).toEqual([expect.objectContaining({ outcome: 'In progress' })]);
+      expect(document).toMatchObject({ document_id: 31, summary_status: 'Pending', summary_text: null, summary_generated_at: null });
+      expect(releases).toHaveLength(1);
+    });
+
+    it('returns Pending every time the page is opened while the summary is still being generated', async () => {
+      holdModel();
+      listFiles([FILE_1166]);
+      expect((await runRetrieval()).status).toBe(200);
+      await vi.waitFor(() => expect(summarizeDocument).toHaveBeenCalledTimes(1));
+
+      const first = await detailDocument(31);
+      await flushJobs();
+      const second = await detailDocument(31);
+
+      expect(first.summary_status).toBe('Pending');
+      expect(second).toEqual(first);
+    });
+
+    it('returns Pending for a document whose attempt is recorded but whose job has not started (no summary settings)', async () => {
+      vi.stubEnv('SUMMARY_API_KEY', '');
+      listFiles([FILE_1166]);
+
+      expect((await runRetrieval()).status).toBe(200);
+      await flushJobs();
+
+      expect(summarizeDocument).not.toHaveBeenCalled();
+      expect(attemptsFor(fake, 31)).toEqual([expect.objectContaining({ outcome: 'In progress' })]);
+      expect(await detailDocument(31)).toMatchObject({ summary_status: 'Pending', summary_text: null });
+    });
+
+    it('stays Pending between a failed attempt and its retry, and becomes Failed only after the third failure', async () => {
+      const releases: ((result: SummaryResult) => void)[] = [];
+      vi.mocked(summarizeDocument).mockImplementation(() => {
+        fake.events.push('model.call');
+        return new Promise<SummaryResult>((resolve) => releases.push(resolve));
+      });
+      listFiles([FILE_1166]);
+      expect((await runRetrieval()).status).toBe(200);
+
+      for (const attemptNumber of [1, 2]) {
+        await vi.waitFor(() => expect(releases).toHaveLength(attemptNumber));
+        releases[attemptNumber - 1]({ ok: false, reason: 'over_word_limit', wordCount: 200 });
+        await vi.waitFor(() => expect(fake.rpcCalls).toHaveLength(attemptNumber));
+        await vi.waitFor(() => expect(releases).toHaveLength(attemptNumber + 1));
+        // The failed attempt is closed and the next one is in progress: still Pending.
+        expect((await detailDocument(31)).summary_status).toBe('Pending');
+      }
+
+      releases[2]({ ok: false, reason: 'over_word_limit', wordCount: 200 });
+      await vi.waitFor(() => expect(fake.rpcCalls).toHaveLength(3));
+      expect((await detailDocument(31)).summary_status).toBe('Failed');
+    });
+
+    it('changes from Pending to Complete only when the job finishes, with the text and time set together', async () => {
+      const releases = holdModel();
+      listFiles([FILE_1166]);
+      expect((await runRetrieval()).status).toBe(200);
+      await vi.waitFor(() => expect(summarizeDocument).toHaveBeenCalledTimes(1));
+      expect((await detailDocument(31)).summary_status).toBe('Pending');
+
+      releases[0]({ ok: true, text: SUMMARY_120, wordCount: 120 });
+      await vi.waitFor(() => expect(fake.rpcCalls).toHaveLength(1));
+      const done = await detailDocument(31);
+
+      expect(done).toMatchObject({ summary_status: 'Complete', summary_text: SUMMARY_120 });
+      expect(done.summary_generated_at).not.toBeNull();
+    });
   });
 
   // Checks that the fake rejects what the SQL function in supabase/schema.sql

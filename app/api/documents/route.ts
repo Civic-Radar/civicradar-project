@@ -1,4 +1,5 @@
 import { newestMeetingFirst } from '../../../lib/documentOrder';
+import { readAllByIds, readAllRows } from '../../../lib/pagedRead';
 import { getAuthenticatedUser, getToken } from '../../../lib/residentAuth';
 
 // Always read the current rows; never serve a build-time snapshot.
@@ -6,6 +7,12 @@ export const dynamic = 'force-dynamic';
 
 const LOAD_ERROR = 'Documents could not be loaded. Please try again.';
 
+type MeetingRow = {
+  meeting_id: number;
+  start_at: string | null;
+  body_id: number | null;
+  source_body_name: string | null;
+};
 type TownRow = { town_id: number; name: string | null; meeting_time_zone: string | null };
 
 // Lists the documents from the signed-in resident's followed towns (SRS-201.1),
@@ -25,8 +32,9 @@ export async function GET(request: Request) {
   if (configError) return Response.json({ error: 'Supabase credentials are not configured.' }, { status: 500 });
   if (!user) return Response.json({ error: 'Invalid or expired token.' }, { status: 401 });
 
+  // Own follows and the towns shared by the user's organization (SRS-108.2, bug #1082).
   const { data: follows, error: followsError } = await supabase!
-    .from('user_followed_towns')
+    .from('effective_followed_towns')
     .select('town_id')
     .eq('user_id', user.id);
 
@@ -54,12 +62,17 @@ export async function GET(request: Request) {
     if (townIds.length === 0) return Response.json({ documents: [], follows_towns: followsTowns }, { status: 200 });
   }
 
-  const { data: documents, error } = await supabase!
-    .from('documents')
-    .select('document_id, title, town_id, meeting_id, retrieved_at, summary_status, document_type')
-    .in('town_id', townIds)
-    .order('retrieved_at', { ascending: false })
-    .order('document_id', { ascending: false });
+  // Bug 1109: read in blocks, so a list of more than 1,000 documents is returned whole. document_id
+  // last makes the order total, so no document falls between two blocks.
+  const { data: documents, error } = await readAllRows((from, to) =>
+    supabase!
+      .from('documents')
+      .select('document_id, title, town_id, meeting_id, retrieved_at, summary_status, document_type')
+      .in('town_id', townIds)
+      .order('retrieved_at', { ascending: false })
+      .order('document_id', { ascending: false })
+      .range(from, to),
+  );
 
   if (error) return Response.json({ error: LOAD_ERROR }, { status: 500 });
 
@@ -79,21 +92,59 @@ export async function GET(request: Request) {
   const townNames = new Map(townRows.map((row) => [row.town_id, row.name]));
   const townZones = new Map(townRows.map((row) => [row.town_id, row.meeting_time_zone]));
 
-  // Each entry's meeting start time for its date, from one read for all listed meetings.
+  // Each entry's meeting start time for its date and the meeting's body, from one read
+  // for all listed meetings.
   const documentRows = (documents ?? []) as { town_id: number; meeting_id: number }[];
   const meetingIds = Array.from(new Set(documentRows.map((row) => row.meeting_id)));
   const meetingStarts = new Map<number, string | null>();
+  const meetingBodies = new Map<number, { body_id: number | null; source_body_name: string | null }>();
   if (meetingIds.length > 0) {
-    const { data: meetings, error: meetingsError } = await supabase!
-      .from('meetings')
-      .select('meeting_id, start_at')
-      .in('meeting_id', meetingIds);
+    // In groups of ids, so the filter never outgrows the request address (bug 1109).
+    const { data: meetings, error: meetingsError } = await readAllByIds(meetingIds, (group, from, to) =>
+      supabase!
+        .from('meetings')
+        .select('meeting_id, start_at, body_id, source_body_name')
+        .in('meeting_id', group)
+        .order('meeting_id', { ascending: true })
+        .range(from, to),
+    );
 
     if (meetingsError) return Response.json({ error: LOAD_ERROR }, { status: 500 });
 
-    for (const row of (meetings ?? []) as { meeting_id: number; start_at: string | null }[]) {
+    for (const row of (meetings ?? []) as MeetingRow[]) {
       meetingStarts.set(row.meeting_id, row.start_at);
+      meetingBodies.set(row.meeting_id, { body_id: row.body_id ?? null, source_body_name: row.source_body_name ?? null });
     }
+  }
+
+  // SRS-202.4: the governing body's name for each entry, from one read of the bodies the
+  // meetings point to. body_id is NULL when the source body name matched no catalog body.
+  const bodyIds = Array.from(
+    new Set(Array.from(meetingBodies.values(), (meeting) => meeting.body_id).filter((id): id is number => id !== null)),
+  );
+  const bodyNames = new Map<number, string | null>();
+  if (bodyIds.length > 0) {
+    const { data: bodies, error: bodiesError } = await readAllByIds(bodyIds, (group, from, to) =>
+      supabase!
+        .from('governing_bodies')
+        .select('body_id, name')
+        .in('body_id', group)
+        .order('body_id', { ascending: true })
+        .range(from, to),
+    );
+
+    if (bodiesError) return Response.json({ error: LOAD_ERROR }, { status: 500 });
+
+    for (const row of (bodies ?? []) as { body_id: number; name: string | null }[]) bodyNames.set(row.body_id, row.name);
+  }
+
+  // The catalog name, falling back to the name the source gave, as the meeting pages do.
+  // Empty names count as missing, so the page never shows an empty separator.
+  function bodyNameOf(meetingId: number): string | null {
+    const meeting = meetingBodies.get(meetingId);
+    if (!meeting) return null;
+    const catalogName = meeting.body_id !== null ? bodyNames.get(meeting.body_id)?.trim() : '';
+    return catalogName || meeting.source_body_name?.trim() || null;
   }
 
   const entries = documentRows.map((row) => ({
@@ -101,6 +152,7 @@ export async function GET(request: Request) {
     town_name: townNames.get(row.town_id) ?? null,
     meeting_start_at: meetingStarts.get(row.meeting_id) ?? null,
     meeting_time_zone: townZones.get(row.town_id) ?? null,
+    body_name: bodyNameOf(row.meeting_id),
   }));
 
   return Response.json({ documents: newestMeetingFirst(entries), follows_towns: followsTowns }, { status: 200 });
