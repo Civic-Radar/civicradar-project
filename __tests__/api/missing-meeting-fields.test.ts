@@ -78,7 +78,7 @@ describe('CivicClerk client: an omitted meeting detail reads as null (SRS-220.4)
     expect(m.location).toBe('Council Chambers, Salem, MA');
   });
 
-  it('never reads an online participation link: CivicClerk sends none, and a zoomMeetingId is not a link', async () => {
+  it('reads no online participation link from a zoomMeetingId, which is not a link', async () => {
     stubEvents([{ id: 9, zoomMeetingId: '123456789', eventLocation: null, publishedFiles: [] }]);
 
     const [m] = (await fetchMeetings('salemma', 5)).meetings;

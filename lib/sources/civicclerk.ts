@@ -77,10 +77,10 @@ interface CivicClerkEvent {
   // The agenda's id, not the event id. 0 when the meeting has no agenda.
   agendaId?: number | null;
   hasAgenda?: boolean | null;
-  // The meeting's recording link: one link per event, "" when there is none. The live
-  // Brookline listing sets it together with hasMedia, and the saved Salem sample and
-  // Salem's whole live listing leave it empty (SRS-220.10). Some values carry spaces
-  // around the link.
+  // The meeting's media link: one link per event, "" when there is none. The live
+  // Brookline listing sets it together with hasMedia, mostly to a recording (SRS-220.10)
+  // and sometimes to a Zoom join link (SRS-220.3); the saved Salem sample and Salem's
+  // whole live listing leave it empty. Some values carry spaces around the link.
   externalMediaUrl?: string | null;
 }
 
@@ -172,7 +172,7 @@ function toSourceMeeting(event: CivicClerkEvent, sourceAccountId: string): Sourc
     sourceBodyName: text(event.categoryName),
     sourceStartTime: text(event.startDateTime),
     location: joinLocation(event.eventLocation),
-    onlineLink: null, // CivicClerk sends no online participation link (zoomMeetingId is not a link)
+    onlineLink: toOnlineLink(event), // SRS-220.3: a join link in the media field, else none (zoomMeetingId is not a link)
     sourceUrl: portalEventUrl(sourceAccountId, sourceMeetingId),
     isCanceled: isMarkedCanceled(event.eventName, event.eventNotice, event.eventDescription),
     agendaRef:
@@ -182,33 +182,72 @@ function toSourceMeeting(event: CivicClerkEvent, sourceAccountId: string): Sourc
   };
 }
 
-// The largest recording_url meeting_recordings stores (VARCHAR(2048)).
-const MAX_RECORDING_URL_LENGTH = 2048;
+// The largest link meeting_recordings and meetings.online_link store (VARCHAR(2048)).
+const MAX_LINK_LENGTH = 2048;
 
-// The event's recording link, trimmed, or none. Only a link that meeting_recordings
-// can store counts: an http(s) address within the column's length. Anything else in
-// the field is logged and skipped, so one odd value never fails the whole page.
-function toSourceRecordings(event: CivicClerkEvent, sourceMeetingId: string): SourceRecording[] {
+// The media field's value, trimmed, when it is a link the database can store: an
+// http(s) address within the columns' length. None when the field is empty. Anything
+// else is logged and skipped, so one odd value never fails the whole page.
+function storableMediaLink(event: CivicClerkEvent, sourceMeetingId: string): URL | null {
   const value = text(event.externalMediaUrl)?.trim();
   if (!value) {
-    return [];
+    return null;
   }
 
-  let storable = value.length <= MAX_RECORDING_URL_LENGTH;
-  if (storable) {
+  let link: URL | null = null;
+  if (value.length <= MAX_LINK_LENGTH) {
     try {
-      storable = /^https?:$/i.test(new URL(value).protocol);
+      const parsed = new URL(value);
+      link = /^https?:$/i.test(parsed.protocol) ? parsed : null;
     } catch {
-      storable = false;
+      link = null;
     }
   }
 
-  if (!storable) {
-    console.warn(`CivicClerk meeting ${sourceMeetingId} has a recording value that is not an http(s) link, skipped`);
+  if (!link) {
+    console.warn(`CivicClerk meeting ${sourceMeetingId} has a media value that is not an http(s) link, skipped`);
+  }
+  return link;
+}
+
+function isHostOrSubdomain(hostname: string, domain: string): boolean {
+  const host = hostname.toLowerCase();
+  return host === domain || host.endsWith(`.${domain}`);
+}
+
+// Whether a link joins a live meeting rather than playing a recording (SRS-220.3).
+// Brookline puts both in the media field: Zoom and ZoomGov join links use /j/ or /w/,
+// their recordings /rec/. Teams and Webex join addresses are counted too.
+export function isMeetingJoinLink(link: URL): boolean {
+  const path = link.pathname.toLowerCase();
+  if (isHostOrSubdomain(link.hostname, 'zoom.us') || isHostOrSubdomain(link.hostname, 'zoomgov.com')) {
+    return path.startsWith('/j/') || path.startsWith('/w/');
+  }
+  if (link.hostname.toLowerCase() === 'teams.microsoft.com') {
+    return path.startsWith('/l/meetup-join/');
+  }
+  if (isHostOrSubdomain(link.hostname, 'webex.com')) {
+    return path.startsWith('/meet/') || path.endsWith('/j.php');
+  }
+  return false;
+}
+
+// The meeting's online participation link: the media field when it holds a join
+// link (SRS-220.3), or none. Salem's listing leaves the field empty.
+function toOnlineLink(event: CivicClerkEvent): string | null {
+  const link = storableMediaLink(event, eventId(event));
+  return link && isMeetingJoinLink(link) ? text(event.externalMediaUrl)!.trim() : null;
+}
+
+// The event's recording link, trimmed, or none (SRS-220.10). A join link in the media
+// field is the meeting's online link, not a recording.
+function toSourceRecordings(event: CivicClerkEvent, sourceMeetingId: string): SourceRecording[] {
+  const link = storableMediaLink(event, sourceMeetingId);
+  if (!link || isMeetingJoinLink(link)) {
     return [];
   }
 
-  return [{ recordingUrl: value }];
+  return [{ recordingUrl: text(event.externalMediaUrl)!.trim() }];
 }
 
 function toDocumentType(sourceFileType: string | null): DocumentType {
