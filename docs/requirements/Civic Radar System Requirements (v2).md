@@ -962,6 +962,12 @@ Traces to: UR-301
 
 Traces to: UR-301
 
+**SRS-301.9, AO, Extraction from the stored file.** The system shall extract officials from the stored copy of a document's PDF when the document's text cannot be read from the town's portal.
+
+**Acceptance Criteria:** Given the town's portal returns no text for a document whose stored PDF contains text, When the user requests an extraction of that document, Then the extraction completes with the officials found in the stored PDF.
+
+Traces to: UR-301
+
 **SRS-301.10, AO, Meeting date filter.** The system shall list only the documents whose meeting date falls within the date range the user selects on the extraction request page.
 
 **Acceptance Criteria:** Given the user sets a From and To date, When the document list is shown, Then only documents whose meeting date is on or between those dates are listed.
@@ -2081,7 +2087,7 @@ Every UR is expanded into at least one SRS requirement. Counts are in parenthese
 | UR-220 | Retrieve Meetings | MS | SRS-220.1 to SRS-220.11 (11) | — |
 | UR-221 | Keep Meeting Data Current | MS | SRS-221.1 to SRS-221.3 (3) | SRS-NFR-15 |
 | UR-222 | Report Source Check Status | MS | SRS-222.1 to SRS-222.3 (3) | — |
-| UR-301 | Request Contact Extraction | AO | SRS-301.1 to SRS-301.8, SRS-301.10 (9) | — |
+| UR-301 | Request Contact Extraction | AO | SRS-301.1 to SRS-301.10 (10) | — |
 | UR-302 | View Extracted Details | AO | SRS-302.1 to SRS-302.4 (4) | — |
 | UR-303 | Identify the Source Document | AO | SRS-303.1 to SRS-303.4 (4) | — |
 | UR-304 | View Saved Extraction | AO | SRS-304.1 to SRS-304.3 (3) | — |
