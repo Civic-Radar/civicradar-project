@@ -46,6 +46,10 @@ describe('describeAlert (SRS-404.3)', () => {
   it('identifies the new material and its meeting', () => {
     expect(describeAlert(row)).toEqual({
       id: 7,
+      topics: [],
+      followed: false,
+      detectedAt: row.detected_at,
+      source: { governingBody: null, location: null, onlineLink: null, sourceUrl: null, canceled: false },
       kind: 'material',
       seen: false,
       headline: 'New document',
