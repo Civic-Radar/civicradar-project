@@ -320,7 +320,12 @@ function BellButton({ tone, notifications }: { tone: "light" | "dark"; notificat
       return;
     }
     setOpen(false);
-    router.push(href);
+    // Same-page navigation must notify the feed so it can reveal a seen or folded row.
+    if (pathname === "/alerts") {
+      window.location.hash = href.slice(href.indexOf("#"));
+    } else {
+      router.push(href);
+    }
   }
 
   async function markAll() {

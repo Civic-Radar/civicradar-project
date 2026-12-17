@@ -101,9 +101,10 @@ describe('Alerts page (SRS-404.3)', () => {
     expect(html).not.toMatch(/<a [^>]*>(?:(?!<\/a>).)*<a /s);
   });
 
-  it('lists every update, newest first as given', () => {
+  it('ranks recordings above agenda additions', () => {
     const html = render([row, { ...row, alert_id: 3, update_type: 'Recording published', new_value: 'https://example.org/rec' }]);
-    expect(html.indexOf('New agenda item')).toBeLessThan(html.indexOf('New recording'));
+    expect(html).toContain('New recording');
+    expect(html.indexOf('New recording')).toBeLessThan(html.indexOf('New agenda item'));
   });
 
   it('says there are no updates yet when the list is empty', () => {
@@ -156,19 +157,18 @@ describe('Alerts page layout (#828, SRS-405.6)', () => {
     return renderToStaticMarkup(React.createElement(AlertCards, { alerts: describeAlerts(rows), now, onMarkSeen }));
   }
 
-  it('sums up the changes to check and links each one to its meeting card', () => {
+  it('puts urgency on the affected card and keeps the meeting link explicit', () => {
     const html = renderPage([upcoming, moved]);
-    expect(html).toContain('1 change to check before you go');
-    expect(html).toContain('href="#meeting-42"');
-    expect(html).toContain('City Council has a new start time');
+    expect(html).toContain('Time changed');
     expect(html).toContain('id="meeting-42"');
+    expect(html).toContain('href="/meetings/42"');
+    expect(html).not.toContain('before you go');
   });
 
-  it('shows the day, then the meeting name, then the change before the other news', () => {
+  it('shows the date tile, then the meeting name, then the change before other news', () => {
     const html = renderPage([upcoming, moved]);
-    // Each piece is looked for after the one before it (the summary above also names the meeting).
     let at = 0;
-    for (const text of ['Tomorrow', 'Tue, Dec 1', 'City Council', 'Start time changed', 'New agenda item']) {
+    for (const text of ['Tomorrow', 'id="meeting-42"', '>Dec<', 'City Council', 'Start time changed', 'New agenda item']) {
       at = html.indexOf(text, at);
       expect(at, text).toBeGreaterThanOrEqual(0);
     }
@@ -181,21 +181,21 @@ describe('Alerts page layout (#828, SRS-405.6)', () => {
   it('offers Mark as seen on each meeting and for everything', () => {
     const html = renderPage([upcoming], () => {});
     expect(html).toContain('aria-label="Mark as seen: City Council"');
-    expect(html).toContain('Mark all as seen');
+    expect(html).toContain('Mark 1 as seen');
   });
 
-  it('keeps the whole card a link to the meeting, with the button above it', () => {
+  it('keeps text selectable and meeting links separate from actions', () => {
     const html = renderPage([upcoming], () => {});
     const meetingLink = html.match(/<a [^>]*href="\/meetings\/42"[^>]*>/)?.[0] ?? '';
-    expect(meetingLink).toContain('after:absolute');
-    expect(html.match(/<button[^>]*aria-label="Mark as seen: City Council"[^>]*>/)?.[0]).toContain('relative z-10');
+    expect(meetingLink).not.toContain('after:absolute');
+    expect(html).toContain('aria-label="Details: City Council"');
   });
 
   it('folds seen updates away and says when everything is seen', () => {
     const html = renderPage([{ ...upcoming, read_at: '2026-11-30T14:00:00Z' }], () => {});
-    expect(html).toContain('Show 1 update you have already seen');
+    expect(html).toContain('Show 1 seen update');
     expect(html).toContain('all caught up');
-    expect(html).not.toContain('Mark all as seen');
+    expect(html).not.toContain('Mark 1 as seen');
     expect(html).not.toContain('id="meeting-42"');
   });
 });
@@ -228,12 +228,11 @@ describe('Alerts page upcoming-meeting alert contents (SRS-402.2)', () => {
     expect(html).toContain('href="/meetings/1201"'); // meeting details link
   });
 
-  it('opens both links in a new tab, above the card link instead of inside it', () => {
+  it('opens both links in a new tab outside the meeting link', () => {
     const html = render([full]);
     for (const name of ['Join online', 'Open on CivicClerk']) {
       const tag = html.match(new RegExp(`<a [^>]*>${name}</a>`))?.[0] ?? '';
       expect(tag).toContain('target="_blank" rel="noopener noreferrer"');
-      expect(tag).toContain('relative z-10');
     }
     expect(html).not.toMatch(/<a [^>]*>(?:(?!<\/a>).)*<a /s);
   });
@@ -301,5 +300,54 @@ describe('Alerts page missing upcoming-meeting alert details (SRS-402.6)', () =>
     const html = render([{ ...base, is_canceled: true }]);
     expect(html).not.toContain('Online participation');
     expect(html).not.toContain('Join online');
+  });
+});
+
+describe('Week Ahead', () => {
+  const change = (id: number, type: string, value: string): AlertRow => ({
+    ...row, alert_id: id, update_type: type, new_value: value, is_canceled: false,
+    start_at: '2026-12-01T00:30:00Z', detected_at: '2026-11-30T' + id + ':00:00Z',
+  });
+  it('keeps the latest time and reinstatement after those updates have been seen', () => {
+    const html = render([
+      change(10, 'Cancellation changed', 'true'), change(11, 'Start time changed', '2026-12-01T00:00:00Z'),
+      {...change(12, 'Start time changed', '2026-12-01T00:30:00Z'), read_at:'seen'},
+      {...change(13, 'Cancellation changed', 'false'), read_at:'seen'},
+    ]);
+    expect(html).toContain('Meeting is back on');
+    expect(html).toContain('7:30 PM ET');
+    expect(html).toContain('Earlier change');
+    expect(html).not.toContain('Time changed');
+  });
+  it('keeps every schedule change visible and ranks them inside a busy card', () => {
+    const html = render([change(10,'Online link changed','B'),change(11,'Location changed','Hall'),
+      change(12,'Start time changed','2026-12-01T00:30:00Z'),change(13,'Cancellation changed','false'),
+      ...Array.from({length:8},(_,i)=>change(14+i,'Agenda item added','Item '+i))]);
+    const positions = [13,12,11,10].map(id=>html.indexOf('id="alert-'+id+'"'));
+    expect(positions.every(i=>i>=0)).toBe(true);
+    expect(positions).toEqual([...positions].sort((a,b)=>a-b));
+    expect(html).toContain('Show all 12 updates');
+    expect(html).not.toContain('Item 7');
+  });
+});
+
+describe('Joining instructions on Zoom alerts', () => {
+  const zoom = { ...row, update_type: 'Location changed', location: 'Virtual Public Meeting (Zoom)',
+    new_value: 'Virtual Public Meeting (Zoom)', agenda_file_id: '34782' };
+  const hint = 'Check the official agenda for joining instructions';
+
+  it('links directly to the agenda once per meeting while retaining the missing link label', () => {
+    const html = render([zoom, { ...zoom, alert_id: 42, update_type: 'Agenda item added' }]);
+    expect(html.split(hint)).toHaveLength(2);
+    expect(html).toContain('https://salemma.api.civicclerk.com/v1/Meetings/GetMeetingFileStream(fileId=34782,plainText=false)');
+    expect(html).toMatch(/Online participation<\/dt><dd[^>]*><span[^>]*>Not provided by the source/);
+    expect(html.indexOf(hint)).toBeLessThan(html.indexOf('<details'));
+  });
+
+  it('skips the hint for canceled meetings, existing links, missing agendas and in-person locations', () => {
+    for (const change of [{ is_canceled: true }, { online_link: 'https://example.org/join' },
+      { agenda_file_id: undefined }, { location: 'Town Hall' }]) {
+      expect(render([{ ...zoom, ...change }])).not.toContain(hint);
+    }
   });
 });
