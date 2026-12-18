@@ -80,6 +80,19 @@ describe('verification links', () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
+  it('issues no link and contacts no provider when EMAIL_FROM is malformed (bug #1215)', async () => {
+    vi.stubEnv('RESEND_API_KEY', 'fake');
+    vi.stubEnv('EMAIL_FROM', 'Civic Radar test@example.com');
+    vi.stubEnv('APP_URL', 'https://example.com');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    client.rpc.mockClear();
+    const send = vi.fn();
+    vi.stubGlobal('fetch', send);
+    expect(await requestVerification(getSupabaseClient()!, email, user.id)).toBe(false);
+    expect(client.rpc).not.toHaveBeenCalledWith('issue_email_verification', expect.anything());
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it('consumes an unexpired link only once and checks the current address', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-16T12:30:00Z'));

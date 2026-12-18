@@ -1,9 +1,22 @@
+// SRS-407.6, bug #1215. Resend accepts only "email@example.com" or
+// "Name <email@example.com>" and rejects every other sender with a 422.
+const SENDER = /^(?:[^\s@<>]+@[^\s@<>]+|[^<>]*[^\s<>] <[^\s@<>]+@[^\s@<>]+>)$/;
+
+export function isSenderAddress(value: string) {
+  return SENDER.test(value);
+}
+
 export function emailConfig() {
   const key = process.env.RESEND_API_KEY;
-  const from = process.env.EMAIL_FROM;
+  const from = process.env.EMAIL_FROM?.trim(); // A pasted value can carry an invisible space.
   const origin = process.env.APP_URL || process.env.RENDER_EXTERNAL_URL ||
     (process.env.NODE_ENV === 'development' ? 'http://localhost:3000' : undefined);
   if (!key || !from || !origin) return null;
+  if (!isSenderAddress(from)) {
+    // The value is not echoed, in case a secret was pasted into the wrong variable.
+    console.error('EMAIL_FROM must look like "Name <email@example.com>" or "email@example.com".');
+    return null;
+  }
   try {
     const url = new URL(origin);
     if (url.protocol !== 'https:' && !(url.protocol === 'http:' && url.hostname === 'localhost')) return null;
