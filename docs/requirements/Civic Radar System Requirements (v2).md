@@ -1639,15 +1639,21 @@ Traces to: UR-408
 
 Traces to: UR-408
 
-**SRS-408.11, EG, Update grouping by topic.** The system shall group the digest's non-meeting updates by topic in alphabetical order, newest first within each group, below the upcoming meetings, when it prepares a digest.
+**SRS-408.11, EG, Update grouping by topic.** The system shall group the digest's non-meeting updates by topic in alphabetical order, with meetings ordered by their newest update within each group, below the upcoming meetings, when it prepares a digest.
 
-**Acceptance Criteria:** Given the digest has two Housing updates and one Parking update, When the digest is prepared, Then the Housing group appears before the Parking group and the newer Housing update appears first within its group.
+**Acceptance Criteria:** Given the digest has two Housing updates and one Parking update, When the digest is prepared, Then the Housing group appears before the Parking group and the meeting with the newer Housing update appears first within its group.
 
 Traces to: UR-408
 
 **SRS-408.12, EG, Incomplete town list.** The system shall name each town whose check was not successful when the digest carries the label in SRS-408.6.
 
 **Acceptance Criteria:** Given Brookline's check failed during the reporting period, When the digest carries the incomplete label, Then Brookline is named in the digest.
+
+Traces to: UR-408
+
+**SRS-408.13, EG, Digest meeting cards.** The system shall show a meeting's updates together under one meeting heading, with each document summary shortened to at most 200 characters, when it prepares a digest.
+
+**Acceptance Criteria:** Given a Planning Board meeting has two new documents with long summaries and one new agenda item, When the digest is prepared, Then the Planning Board's title, town and start time appear once in the updates section with all three updates below them, and each document shows a summary of 200 characters or fewer with a link to the document.
 
 Traces to: UR-408
 
@@ -2105,7 +2111,7 @@ Every UR is expanded into at least one SRS requirement. Counts are in parenthese
 | UR-405 | Avoid Duplicate Alerts | EG | SRS-405.1 to SRS-405.7 (7) | — |
 | UR-406 | Choose When I Receive Emails | EG | SRS-406.1 to SRS-406.3 (3) | SRS-NFR-2 |
 | UR-407 | Pause or Stop Emails | EG | SRS-407.1 to SRS-407.6 (6) | — |
-| UR-408 | Get a Weekly Meeting Summary | EG | SRS-408.1 to SRS-408.12 (12) | SRS-NFR-3 |
+| UR-408 | Get a Weekly Meeting Summary | EG | SRS-408.1 to SRS-408.13 (13) | SRS-NFR-3 |
 | UR-501 | Local Government Dashboard | YA | SRS-501.1 to SRS-501.6 (6) | — |
 | UR-502 | Meeting Details | YA | SRS-502.1 to SRS-502.9 (9) | — |
 | UR-503 | Meeting Update History | YA | SRS-503.1 to SRS-503.4 (3) | — |
