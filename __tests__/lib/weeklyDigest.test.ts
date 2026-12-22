@@ -74,7 +74,8 @@ function digest(overrides: Partial<DigestInput> = {}) {
 }
 
 const titles = (items: { meetingTitle: string }[]) => items.map((item) => item.meetingTitle);
-const descriptions = (d: ReturnType<typeof digest>) => d.groups.flatMap((g) => g.items.map((item) => item.description));
+const updatesOf = (d: ReturnType<typeof digest>) => d.groups.flatMap((g) => g.meetings.flatMap((m) => m.updates));
+const descriptions = (d: ReturnType<typeof digest>) => updatesOf(d).map((item) => item.description);
 
 describe('Digest content by choice (SRS-406.3)', () => {
   it('includes material updates set to Weekly digest and leaves out upcoming notices set to Individual', () => {
@@ -99,7 +100,7 @@ describe('Digest content by choice (SRS-406.3)', () => {
       ],
       meetings: [meeting({ meeting_title: 'City Council' })],
     });
-    expect(d.groups.flatMap((g) => g.items.map((item) => item.updateType))).toEqual(['New document']);
+    expect(updatesOf(d).map((item) => item.updateType)).toEqual(['New packet']);
     expect(titles(d.upcoming)).toEqual(['City Council']);
   });
 
@@ -151,7 +152,7 @@ describe('Upcoming meetings first (SRS-408.3)', () => {
     });
     expect(Object.keys(d).slice(0, 2)).toEqual(['upcoming', 'groups']);
     expect(titles(d.upcoming)).toEqual(['Tuesday meeting', 'Friday meeting']);
-    expect(d.groups.flatMap((g) => g.items)).toHaveLength(2);
+    expect(updatesOf(d)).toHaveLength(2);
   });
 });
 
@@ -161,15 +162,13 @@ describe('Digest item details (SRS-408.4)', () => {
       updates: [update({ meeting_id: 42, update_type: 'Document published', material_type: 'Packet',
         new_value: 'Board packet', summary_status: 'Pending', material_url: `${ORIGIN}/api/pdf/ticket-1` })],
     });
-    expect(d.groups[0].items[0]).toEqual({
+    expect(d.groups[0].meetings[0]).toEqual({
       meetingId: 42,
       meetingTitle: 'Planning Board',
       town: 'Salem, MA',
-      updateType: 'New document',
-      description: 'Summary pending',
-      start: '12/22/2026 7:00 PM ET',
+      start: 'Tue, Dec 22, 7:00 PM ET',
       meetingLink: `${ORIGIN}/meetings/42`,
-      materialLink: `${ORIGIN}/api/pdf/ticket-1`,
+      updates: [{ updateType: 'New packet', description: 'Summary pending', materialLink: `${ORIGIN}/api/pdf/ticket-1` }],
     });
   });
 
@@ -200,11 +199,10 @@ describe('Digest item details (SRS-408.4)', () => {
       meetingId: 7,
       meetingTitle: 'Not provided by the source',
       town: 'Salem, MA',
-      updateType: 'Upcoming meeting',
-      description: 'Location: Not provided by the source',
-      start: '12/22/2026 7:00 PM ET',
+      location: 'Not provided by the source',
+      day: { weekday: 'Tue', date: '22' },
+      start: 'Tue, Dec 22, 7:00 PM ET',
       meetingLink: `${ORIGIN}/meetings/7`,
-      materialLink: null,
     });
   });
 });
@@ -251,7 +249,7 @@ describe('Update grouping by topic (SRS-408.11)', () => {
         update({ new_value: 'newer housing', topics: ['Housing'], detected_at: '2026-12-18T10:00:00.000Z' }),
       ],
     });
-    expect(d.groups.map((g) => [g.topic, g.items.map((item) => item.description)])).toEqual([
+    expect(d.groups.map((g) => [g.topic, g.meetings.flatMap((m) => m.updates.map((item) => item.description))])).toEqual([
       ['Housing', ['newer housing', 'older housing']],
       ['Parking', ['parking']],
     ]);
@@ -265,7 +263,7 @@ describe('Update grouping by topic (SRS-408.11)', () => {
         update({ new_value: 'zoning', topics: ['Zoning'] }),
       ],
     });
-    expect(d.groups.map((g) => [g.topic, g.items.map((item) => item.description)])).toEqual([
+    expect(d.groups.map((g) => [g.topic, g.meetings.flatMap((m) => m.updates.map((item) => item.description))])).toEqual([
       ['Housing', ['two topics']],
       ['Zoning', ['zoning']],
       [FOLLOWED_MEETINGS_GROUP, ['followed directly']],
@@ -276,6 +274,71 @@ describe('Update grouping by topic (SRS-408.11)', () => {
 
 const emailOf = (d: ReturnType<typeof digest>) =>
   digestEmail(d, { scheduledFor: new Date(SCHEDULED_FOR), timeZone: 'America/New_York', origin: ORIGIN });
+
+describe('Digest meeting cards (SRS-408.13)', () => {
+  const LONG = `This is the packet for the Planning Board. ${'The board will review plans for Canal Street. '.repeat(12)}`;
+  const planning = { meeting_id: 42, meeting_title: 'Planning Board' };
+  const packet = (material_url: string) =>
+    update({ ...planning, update_type: 'Document published', material_type: 'Packet', summary_status: 'Complete', summary_text: LONG, material_url });
+
+  it('shows the meeting once, with its two documents and agenda item below it', () => {
+    const d = digest({
+      updates: [packet(`${ORIGIN}/documents/1`), packet(`${ORIGIN}/documents/2`), update({ ...planning, new_value: '24 apartments' })],
+    });
+    expect(d.groups).toHaveLength(1);
+    expect(d.groups[0].meetings).toHaveLength(1);
+    expect(d.groups[0].meetings[0].updates).toHaveLength(3);
+    const email = emailOf(d);
+    for (const body of [email.html.replaceAll('&nbsp;', ' '), email.text]) {
+      for (const once of ['Planning Board', 'Salem, MA', 'Tue, Dec 22, 7:00 PM ET', 'View meeting']) {
+        expect(body.split(once), once).toHaveLength(2);
+      }
+      for (const shown of ['24 apartments', `${ORIGIN}/documents/1`, `${ORIGIN}/documents/2`]) expect(body).toContain(shown);
+    }
+    for (const { description } of updatesOf(d)) expect(description.length).toBeLessThanOrEqual(200);
+  });
+
+  it('orders the meetings in a topic by their newest update, and each meeting\'s updates newest first', () => {
+    const on = (day: number) => `2026-12-${day}T10:00:00.000Z`;
+    const d = digest({
+      updates: [
+        update({ meeting_id: 1, new_value: 'A old', detected_at: on(14) }),
+        update({ meeting_id: 2, new_value: 'B middle', detected_at: on(16) }),
+        update({ meeting_id: 1, new_value: 'A new', detected_at: on(18) }),
+      ],
+    });
+    expect(d.groups[0].meetings.map((m) => m.updates.map((u) => u.description))).toEqual([['A new', 'A old'], ['B middle']]);
+  });
+
+  it('counts the upcoming meetings and updates at the top', () => {
+    const both = emailOf(digest({
+      meetings: [meeting()],
+      updates: [update({ meeting_id: 1 }), update({ meeting_id: 1 }), update({ meeting_id: 2 })],
+    }));
+    for (const body of [both.html, both.text]) expect(body).toContain('1 upcoming meeting · 3 updates from 2 meetings');
+    expect(emailOf(digest({ updates: [update()] })).text).toContain('\n1 update from 1 meeting\n');
+    expect(emailOf(digest()).text).not.toContain('0 update');
+  });
+
+  it("adds the year when a meeting is not in the digest's year, and handles a missing start time", () => {
+    const startOf = (start_at: string | null) => digest({ updates: [update({ start_at })] }).groups[0].meetings[0].start;
+    expect(startOf('2027-01-05T00:00:00.000Z')).toBe('Mon, Jan 4, 2027, 7:00 PM ET');
+    expect(startOf(null)).toBe('Not provided by the source');
+  });
+
+  it('gives an upcoming meeting a date tile in the town\'s time zone', () => {
+    const d = digest({ meetings: [meeting({ start_at: '2026-12-23T00:00:00.000Z' })] }); // still the 22nd in Salem
+    expect(d.upcoming[0].day).toEqual({ weekday: 'Tue', date: '22' });
+    expect(emailOf(d).html).toMatch(/class="tile"[^>]*>.*Tue.*22/);
+  });
+
+  it('gives the tiles and cards dark-mode colors', () => {
+    const { html } = emailOf(digest({ meetings: [meeting()], updates: [update()] }));
+    const dark = html.slice(html.indexOf('@media (prefers-color-scheme: dark)'), html.indexOf('</style>'));
+    expect(dark).toMatch(/\.tile\b[^}]*background:[^}]*color:/);
+    expect(dark).toMatch(/\.meeting\b[^}]*border-color:/);
+  });
+});
 
 describe('Empty week message (SRS-408.5)', () => {
   it('says no matching updates were found when every check succeeded and nothing qualifies', () => {

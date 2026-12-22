@@ -11,10 +11,11 @@
 // SRS-408.5, EG, Empty week message
 // SRS-408.6, EG, Incomplete week label
 // SRS-408.12, EG, Incomplete town list
+// SRS-408.13, EG, Digest meeting cards
 
 import { describeAlert, NOT_PROVIDED, RECORDING_SUMMARY, type AlertRow } from './alerts';
-import { formatDashboardStart } from './dashboardMeetings';
 import { nextDigestAt, type DeliveryChoices, type EmailTypeKey } from './emailPreferences';
+import { shortSummary } from './shortSummary';
 
 /** One of the resident's alerts for a meeting update (update_type is set). */
 export type DigestUpdateRow = AlertRow & {
@@ -47,21 +48,25 @@ export type DigestInput = {
   origin: string; // e.g. https://civicradar.onrender.com
 };
 
-// SRS-408.4: what every digest item shows.
-export type DigestItem = {
+// SRS-408.4: what the digest shows for every meeting.
+type DigestMeeting = {
   meetingId: number;
   meetingTitle: string;
   town: string;
-  updateType: string;
-  description: string;
-  start: string;
+  start: string; // "Tue, Dec 22, 6:00 PM ET"
   meetingLink: string;
-  materialLink: string | null;
 };
+export type DigestUpcomingMeeting = DigestMeeting & {
+  location: string;
+  day: { weekday: string; date: string } | null; // the date tile: "Tue", "22"
+};
+export type DigestUpdate = { updateType: string; description: string; materialLink: string | null };
+// SRS-408.13: a meeting's details once, with all its updates below them.
+export type DigestMeetingCard = DigestMeeting & { updates: DigestUpdate[] };
 
-export type DigestTopicGroup = { topic: string; items: DigestItem[] };
+export type DigestTopicGroup = { topic: string; meetings: DigestMeetingCard[] };
 export type Digest = {
-  upcoming: DigestItem[];
+  upcoming: DigestUpcomingMeeting[];
   groups: DigestTopicGroup[];
   incomplete: { label: string; towns: string[] } | null; // SRS-408.6, SRS-408.12
   emptyMessage: string | null; // SRS-408.5
@@ -105,43 +110,70 @@ function startsBeforeNextDigest(meeting: DigestMeetingRow, scheduledFor: number,
   return !meeting.is_canceled && start >= scheduledFor && start < nextDigest;
 }
 
-// SRS-408.4: a document's summary, or the label that stands in for it.
+// SRS-408.4 and SRS-408.13: a document's shortened summary, or the label that stands in for it.
 function summaryText(row: DigestUpdateRow): string | null {
   if (row.material_type === 'Recording') return RECORDING_SUMMARY;
-  if (row.summary_status === 'Complete' && row.summary_text?.trim()) return row.summary_text.trim();
+  if (row.summary_status === 'Complete' && row.summary_text?.trim()) return shortSummary(row.summary_text);
   if (row.summary_status === 'Pending') return SUMMARY_PENDING;
   if (row.summary_status === 'Failed') return SUMMARY_FAILED;
   return null;
 }
 
-export function describeDigestUpdate(row: DigestUpdateRow, origin: string): DigestItem {
+// "New packet" says more than "New document" when a meeting has several updates.
+function updateTypeOf(row: DigestUpdateRow, headline: string): string {
+  const named = row.update_type === 'Document published' && ['Agenda', 'Packet'].includes(row.material_type ?? '');
+  return named ? `New ${row.material_type!.toLowerCase()}` : headline;
+}
+
+function describeDigestUpdate(row: DigestUpdateRow): DigestUpdate {
   const view = describeAlert(row);
-  const description = view.change
-    ? `Before: ${view.change.previous} · Now: ${view.change.current}`
-    : summaryText(row) ?? view.detail ?? NOT_PROVIDED;
   return {
-    meetingId: row.meeting_id,
-    meetingTitle: view.meetingTitle,
-    town: row.town,
-    updateType: view.headline,
-    description,
-    start: view.meetingStart ?? NOT_PROVIDED,
-    meetingLink: `${origin}${view.meetingHref}`,
+    updateType: updateTypeOf(row, view.headline),
+    description: view.change
+      ? `Before: ${view.change.previous} · Now: ${view.change.current}`
+      : summaryText(row) ?? view.detail ?? NOT_PROVIDED,
     materialLink: row.material_url,
   };
 }
 
-export function describeDigestMeeting(meeting: DigestMeetingRow, origin: string): DigestItem {
-  const start = meeting.start_at && formatDashboardStart(meeting.start_at, meeting.meeting_time_zone);
+// A meeting's start in its town's time zone, with the year only when it isn't
+// the digest's own. null when the time can't be read or the zone is unknown.
+function meetingStart(startAt: string | null, timeZone: string, scheduledFor: Date) {
+  if (Number.isNaN(time(startAt))) return null;
+  try {
+    const format = new Intl.DateTimeFormat('en-US', {
+      timeZone, weekday: 'short', month: 'short', day: 'numeric', year: 'numeric',
+      hour: 'numeric', minute: '2-digit', timeZoneName: 'shortGeneric',
+    });
+    const partsOf = (date: Date) => Object.fromEntries(format.formatToParts(date).map((part) => [part.type, part.value]));
+    const at = partsOf(new Date(startAt!));
+    const year = at.year === partsOf(scheduledFor).year ? '' : `, ${at.year}`;
+    return {
+      start: `${at.weekday}, ${at.month} ${at.day}${year}, ${at.hour}:${at.minute} ${at.dayPeriod} ${at.timeZoneName}`,
+      day: { weekday: at.weekday, date: at.day },
+    };
+  } catch {
+    return null;
+  }
+}
+
+type MeetingFields = Pick<DigestMeetingRow, 'meeting_id' | 'meeting_title' | 'town' | 'start_at' | 'meeting_time_zone'>;
+
+function describeDigestMeeting(row: MeetingFields, input: DigestInput): DigestMeeting {
   return {
-    meetingId: meeting.meeting_id,
-    meetingTitle: meeting.meeting_title?.trim() || NOT_PROVIDED,
-    town: meeting.town,
-    updateType: 'Upcoming meeting',
-    description: `Location: ${meeting.location?.trim() || NOT_PROVIDED}`,
-    start: start || NOT_PROVIDED,
-    meetingLink: `${origin}/meetings/${meeting.meeting_id}`,
-    materialLink: null,
+    meetingId: row.meeting_id,
+    meetingTitle: row.meeting_title?.trim() || NOT_PROVIDED,
+    town: row.town,
+    start: meetingStart(row.start_at, row.meeting_time_zone, input.scheduledFor)?.start ?? NOT_PROVIDED,
+    meetingLink: `${input.origin}/meetings/${row.meeting_id}`,
+  };
+}
+
+function describeUpcomingMeeting(row: DigestMeetingRow, input: DigestInput): DigestUpcomingMeeting {
+  return {
+    ...describeDigestMeeting(row, input),
+    location: row.location?.trim() || NOT_PROVIDED,
+    day: meetingStart(row.start_at, row.meeting_time_zone, input.scheduledFor)?.day ?? null,
   };
 }
 
@@ -161,7 +193,7 @@ export function buildDigest(input: DigestInput): Digest {
     ? input.meetings
         .filter((meeting) => startsBeforeNextDigest(meeting, scheduledFor, nextDigest))
         .sort((a, b) => time(a.start_at) - time(b.start_at) || a.meeting_id - b.meeting_id)
-        .map((meeting) => describeDigestMeeting(meeting, input.origin))
+        .map((meeting) => describeUpcomingMeeting(meeting, input))
     : [];
 
   // SRS-406.3 and SRS-408.2: this period's updates of the types the resident wants in the digest.
@@ -169,23 +201,22 @@ export function buildDigest(input: DigestInput): Digest {
     (row) => row.update_type !== null && detectedInPeriod(row, input) && inDigest(input.choices, emailTypeOfUpdate(row)),
   );
 
-  // SRS-408.11: topics A to Z, the followed-meetings group last, newest first in each.
-  const byTopic = new Map<string, DigestUpdateRow[]>();
-  for (const row of updates) {
+  // SRS-408.13: one card per meeting. The updates go in newest first and a Map
+  // keeps that order, so a topic's meetings are ordered by their newest update
+  // (SRS-408.11). Topics belong to the meeting, so its updates share one.
+  const byTopic = new Map<string, Map<number, DigestMeetingCard>>();
+  const newestFirst = updates.sort((a, b) => time(b.detected_at) - time(a.detected_at) || b.alert_id - a.alert_id);
+  for (const row of newestFirst) {
     const topic = digestTopicOf(row);
-    const group = byTopic.get(topic);
-    if (group) group.push(row);
-    else byTopic.set(topic, [row]);
+    const cards = byTopic.get(topic) ?? new Map<number, DigestMeetingCard>();
+    const card = cards.get(row.meeting_id) ?? { ...describeDigestMeeting(row, input), updates: [] };
+    card.updates.push(describeDigestUpdate(row));
+    byTopic.set(topic, cards.set(row.meeting_id, card));
   }
-  const groups = [...byTopic.keys()]
-    .sort((a, b) => Number(a === FOLLOWED_MEETINGS_GROUP) - Number(b === FOLLOWED_MEETINGS_GROUP) || byName(a, b))
-    .map((topic) => ({
-      topic,
-      items: byTopic
-        .get(topic)!
-        .sort((a, b) => time(b.detected_at) - time(a.detected_at) || b.alert_id - a.alert_id)
-        .map((row) => describeDigestUpdate(row, input.origin)),
-    }));
+  // SRS-408.11: topics A to Z, the followed-meetings group last.
+  const groups = [...byTopic]
+    .sort(([a], [b]) => Number(a === FOLLOWED_MEETINGS_GROUP) - Number(b === FOLLOWED_MEETINGS_GROUP) || byName(a, b))
+    .map(([topic, cards]) => ({ topic, meetings: [...cards.values()] }));
 
   // SRS-408.6 and SRS-408.12: a required check that was not successful labels
   // the digest and names each such town once, A to Z. SRS-408.5: only with
